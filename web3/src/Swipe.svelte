@@ -1037,18 +1037,39 @@
   // The wheel: going back / forward may repeat while it turns; a rating is one per flick of the
   // wheel (the lock ends only after the wheel has been still a moment).
   let wheelLock = 0;
+  // mouse mode 「4」: the wheel turns a work's pages, a mouse notch (a big step) one page each, so
+  // quick notches and turns back are all kept; a touchpad's small steps add up to a page
+  let pageWheel = 0;
+  let pageWheelAt = 0;
+  function wheelPages(e: WheelEvent, mode: number, d: number) {
+    // in lines or pages (deltaMode 1, 2) every event is a notch; in pixels a big step is one too
+    if (mode !== 0 || Math.abs(d) >= 40) return void ((pageWheel = 0), flip(d > 0 ? 1 : -1));
+    if (e.timeStamp - pageWheelAt > 300 || Math.sign(d) !== Math.sign(pageWheel)) pageWheel = 0;
+    pageWheelAt = e.timeStamp;
+    pageWheel += d;
+    if (Math.abs(pageWheel) >= 100) {
+      flip(pageWheel > 0 ? 1 : -1);
+      pageWheel = 0;
+    }
+  }
   function onWheel(e: WheelEvent) {
     e.preventDefault();
-    if (Math.abs(e.deltaY) < 1 || e.ctrlKey) return;
+    // deltaMode first: Firefox reports a line notch in pixels once deltaY has been read
+    const mode = e.deltaMode, dy = e.deltaY;
+    if (dy === 0 || e.ctrlKey || (mode === 0 && Math.abs(dy) < 1)) return;
+    let cmd = mouseMap(st.mouseMode, st.customMouse)[dy < 0 ? 'wheelUp' : 'wheelDown'];
+    if (cmd === 'pageNext' || cmd === 'pagePrev') {
+      if (pages) return wheelPages(e, mode, dy); // in either layout: never a rating while reading a work
+      cmd = cmd === 'pageNext' ? 'fwd' : 'back'; // a single picture: back and forward as in mode 1
+    }
     if (scroll) {
       // the scroll layout: the wheel scrolls (down = next, up = back), one picture per turn
       if (e.timeStamp < wheelLock) return;
       wheelLock = e.timeStamp + 260;
-      if (e.deltaY > 0) feedOn();
+      if (dy > 0) feedOn();
       else feedBack();
       return;
     }
-    const cmd = mouseMap(st.mouseMode, st.customMouse)[e.deltaY < 0 ? 'wheelUp' : 'wheelDown'];
     if (cmd === 'none' || cmd === 'grab') return;
     if (!RATING_CMDS.has(cmd)) {
       if (e.timeStamp < wheelLock) return;

@@ -735,6 +735,21 @@ int selftest() {
     apiPick(b2.fp, false, st);
   }
 
+  say("== mouse mode 5 (the wheel turns pages)");
+  {
+    const int was = g_cfg.mouseMode;
+    ConfigPatch m5;
+    m5.mouseMode = 5;
+    CHECK(coreSetConfig(m5).empty() && g_cfg.mouseMode == 5 && has(apiState(), "\"mouseMode\":5"), "mouse mode 5 can be chosen");
+    ConfigPatch m6;
+    m6.mouseMode = 6;
+    coreSetConfig(m6);
+    CHECK(g_cfg.mouseMode == 5, "an unknown mode is ignored");
+    ConfigPatch back;
+    back.mouseMode = was;
+    coreSetConfig(back);
+  }
+
   say("== never show passes again (skip_passed)");
   {
     int st = 200;

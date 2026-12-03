@@ -1,13 +1,17 @@
 // Mouse modes 1-3 as in Version 1 (0.7.2+) and the own layout (4) saved by Version 1, plus the
-// flick motion of mode 3. Pure logic: Swipe.svelte turns the commands into throws and moves.
+// flick motion of mode 3, and mode 5 (shown as 「4」): the wheel turns a work's pages. Pure logic:
+// Swipe.svelte turns the commands into throws and moves.
 
-export type MouseCmd = 'grab' | 'flick' | 'like' | 'super' | 'pass' | 'archive' | 'back' | 'fwd' | 'none';
+export type MouseCmd = 'grab' | 'flick' | 'like' | 'super' | 'pass' | 'archive' | 'back' | 'fwd' | 'pageNext' | 'pagePrev' | 'none';
 export type MouseInput = 'left' | 'right' | 'middle' | 'wheelUp' | 'wheelDown' | 'side1' | 'side2';
 
 export const PRESETS: Record<number, Record<MouseInput, MouseCmd>> = {
   1: { left: 'grab', right: 'grab', middle: 'none', wheelUp: 'back', wheelDown: 'fwd', side1: 'back', side2: 'fwd' },
   2: { left: 'super', right: 'back', middle: 'pass', wheelUp: 'like', wheelDown: 'pass', side1: 'archive', side2: 'fwd' },
   3: { left: 'back', right: 'flick', middle: 'none', wheelUp: 'back', wheelDown: 'fwd', side1: 'back', side2: 'fwd' },
+  // shown as 「4」 (4 is Version 1's own layout): mode 1 with the wheel on a work's pages; on a
+  // single picture the wheel goes back and forward as in mode 1
+  5: { left: 'grab', right: 'grab', middle: 'none', wheelUp: 'pagePrev', wheelDown: 'pageNext', side1: 'back', side2: 'fwd' },
 };
 
 const INPUTS: MouseInput[] = ['left', 'right', 'middle', 'wheelUp', 'wheelDown', 'side1', 'side2'];
@@ -28,7 +32,7 @@ export function mouseMap(mode: number, custom = ''): Record<MouseInput, MouseCmd
   return m;
 }
 
-const LEGEND: MouseCmd[] = ['grab', 'flick', 'like', 'super', 'pass', 'archive', 'back', 'fwd'];
+const LEGEND: MouseCmd[] = ['grab', 'flick', 'like', 'super', 'pass', 'archive', 'back', 'fwd', 'pageNext', 'pagePrev'];
 /** A mode's commands with the inputs that run them, for the settings' legend. */
 export function mouseLegend(m: Record<MouseInput, MouseCmd>): [MouseCmd, MouseInput[]][] {
   return LEGEND.map((c) => [c, INPUTS.filter((i) => m[i] === c)] as [MouseCmd, MouseInput[]]).filter(([, i]) => i.length > 0);

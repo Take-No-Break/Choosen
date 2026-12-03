@@ -50,3 +50,11 @@ describe('the buttons look グラス by default', () => {
     expect(s.m.has('choosen3.buttonStyle')).toBe(false);
   });
 });
+
+describe('mouse mode 「4」 (5): the wheel turns pages', () => {
+  it('maps the wheel to pages and keeps grab and the side buttons', () => {
+    const m = mouseMap(5);
+    expect([m.wheelUp, m.wheelDown, m.left, m.right, m.side1, m.side2]).toEqual(['pagePrev', 'pageNext', 'grab', 'grab', 'back', 'fwd']);
+    expect(mouseLegend(m).map(([c]) => c)).toEqual(['grab', 'back', 'fwd', 'pageNext', 'pagePrev']);
+  });
+});

@@ -72,6 +72,7 @@
     [1, '1', t('つかんで投げる')],
     [2, '2', t('クリックとホイール')],
     [3, '3', t('フリック')],
+    [5, '4', t('ホイールでページをめくる')],
   ];
   const KEYS: [number, string, string][] = [
     [1, 'A', '→ ← ↑ ↓ Enter'],
@@ -394,12 +395,13 @@
             <div><dt>{INPUT_NAME.wheelUp} / {t('下へドラッグ')}</dt><dd>{DO.back}</dd></div>
             <div><dt>{t('ダブルクリック')}</dt><dd>{DO.like}</dd></div>
             <div><dt>{t('トリプルクリック')}</dt><dd>{DO.super}</dd></div>
+            {#if st.mouseMode === 5}<div><dt>{INPUT_NAME.wheelDown} / {INPUT_NAME.wheelUp}</dt><dd>{t('複数ページの作品では、ページをめくる')}</dd></div>{/if}
           {:else}
             {#each mouseRows as [c, ins] (c)}<div><dt>{ins.map((i) => INPUT_NAME[i]).join(' / ')}</dt><dd>{DO[c]}</dd></div>{/each}
             {#if throws}<div><dt>{t('投げる・はじく向き')}</dt><dd>→ {DO.like} · ← {DO.pass} · ↑ {DO.super} · ↓ {DO.archive}</dd></div>{/if}
           {/if}
         </dl>
-        {#if prefs.layout === 'scroll'}<p class="legend-note">{t('マウスの 1・2・3 はカード表示で使われます')}</p>{/if}
+        {#if prefs.layout === 'scroll'}<p class="legend-note">{t('マウスの 1・2・3 はカード表示で使われます')}{st.mouseMode === 5 ? t('（4 のホイールはどちらでも）') : ''}</p>{/if}
         <div class="item">
           <span class="label">{t('キーボード')}</span>
           <span class="pills">

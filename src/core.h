@@ -10,7 +10,7 @@ struct Config {
   std::vector<int> maxDepths;                        // per photo folder (root, then moreRoots): subfolder
                                                      // levels read; -1 = all, 0 = only images directly in it
   int artistDepth = 1;                               // folder depth treated as "artist"
-  int mouseMode = 1;                                 // 1 = drag/throw, 2 = wheel/click, 3 = flick, 4 = custom
+  int mouseMode = 1;                                 // 1 = drag/throw, 2 = wheel/click, 3 = flick, 4 = custom, 5 = wheel turns pages
   int keyMode = 1;                                   // 1 = A (classic), 2 = B (arrows), 3 = C (J/K/L), 4 = custom
   int port = 47800;
   std::string ignore = ".*;__pycache__;node_modules";  // folder names skipped while scanning

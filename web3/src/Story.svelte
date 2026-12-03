@@ -492,6 +492,36 @@
     ui = false;
     clearTimeout(uiTimer);
   }
+  // play: the time bar and the buttons step aside after a few seconds without the mouse moving, a
+  // touch, a key or the wheel, as they do on a phone; any of them brings them back
+  let playUi = $state(true);
+  let playUiTimer = 0;
+  function wakePlay() {
+    if (browse) return;
+    playUi = true;
+    clearTimeout(playUiTimer);
+    playUiTimer = window.setTimeout(() => (showOpts ? wakePlay() : (playUi = false)), 3000);
+  }
+  // a press where the hidden bar's buttons are only brings them back: it is no tap on the pictures
+  let topEl: HTMLDivElement | undefined = $state();
+  let waking = -1;
+  function playDown(e: PointerEvent) {
+    waking = -1; // a new press: a waking one whose release never came is over
+    const hidden = !browse && !playUi;
+    wakePlay();
+    if (hidden && topEl && e.clientY <= topEl.getBoundingClientRect().bottom) return void (waking = e.pointerId);
+    onDown(e);
+  }
+  function playUp(e: PointerEvent) {
+    if (e.pointerId === waking) return void (waking = -1);
+    onUp(e);
+  }
+  let lastMouse = { x: -1, y: -1 };
+  function mouseMoved(e: PointerEvent) {
+    if (e.pointerType !== 'mouse' || (e.clientX === lastMouse.x && e.clientY === lastMouse.y)) return;
+    lastMouse = { x: e.clientX, y: e.clientY };
+    wakePlay();
+  }
 
   // ---- ▶ in スライド: the strip flows left by itself, a column (パズル: a page) every `seconds`; in
   // ページ the sets turn every `seconds`. It stops at the very end.
@@ -1076,6 +1106,7 @@
   }
 
   function onKey(e: KeyboardEvent) {
+    wakePlay();
     if (single) return; // the picture shown alone takes the keys (Esc closes it)
     if (e.key === 'Escape') {
       if (showOpts) showOpts = false;
@@ -1107,6 +1138,7 @@
   });
 
   onMount(() => {
+    wakePlay();
     light = new Ambient(lightCanvas);
     light.hold(covered);
     void load();
@@ -1126,6 +1158,7 @@
       clearTimeout(bgTimer);
       fitObserver?.disconnect();
       clearTimeout(uiTimer);
+      clearTimeout(playUiTimer);
       cancelAnimationFrame(shapeFrame);
       light?.dispose();
     };
@@ -1184,12 +1217,12 @@
   class:browse
   class:fill={opts.fill}
   class:held
-  class:bare={browse && !ui}
-  onpointerdown={onDown}
-  onpointermove={onMove}
-  onpointerup={onUp}
-  onpointercancel={onUp}
-  onwheel={onWheel}
+  class:bare={browse ? !ui : !playUi}
+  onpointerdown={playDown}
+  onpointermove={(e) => (mouseMoved(e), e.pointerId !== waking && onMove(e))}
+  onpointerup={playUp}
+  onpointercancel={playUp}
+  onwheel={(e) => (wakePlay(), onWheel(e))}
   oncontextmenu={(e) => e.preventDefault()}
 >
   <canvas class="light" bind:this={lightCanvas}></canvas>
@@ -1271,7 +1304,7 @@
   {/each}
 
   <div class="edge-shade" aria-hidden="true"></div>
-  <div class="top">
+  <div class="top" bind:this={topEl}>
     {#if !browse && n}
       <div class="bar">
         {#key round}<span class="fill-bar" class:hold={still} style:--d={roundMs + 'ms'}></span>{/key}
@@ -1613,6 +1646,10 @@
   }
   .bare .row button {
     pointer-events: none;
+  }
+  /* play, nothing moving: the mouse pointer steps aside with the bar */
+  .bare:not(.browse) {
+    cursor: none;
   }
   .bar {
     height: 3px;

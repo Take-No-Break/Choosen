@@ -111,7 +111,7 @@ void loadConfig() {
       int n = k.size() == 14 ? 1 : atoi(k.c_str() + 4);
       if (n >= 1 && n < 1000) depths[n] = std::clamp(atoi(v.c_str()), -1, kMaxSubfolderDepth);
     } else if (k == "artist_depth") g_cfg.artistDepth = std::max(1, atoi(v.c_str()));
-    else if (k == "mouse_mode") g_cfg.mouseMode = std::clamp(atoi(v.c_str()), 1, 4);
+    else if (k == "mouse_mode") g_cfg.mouseMode = std::clamp(atoi(v.c_str()), 1, 5);  // 5: wheel turns pages
     else if (k == "port") g_cfg.port = atoi(v.c_str());
     else if (k == "ignore") g_cfg.ignore = v;
     else if (k == "backup_dir") g_cfg.backupDir = v;
@@ -364,7 +364,7 @@ std::string coreSetConfig(const ConfigPatch& p) {
       computeFolders();  // which folders are artists depends on it
       baselineDirty = true;
     }
-    if (p.mouseMode >= 1 && p.mouseMode <= 4) g_cfg.mouseMode = p.mouseMode;
+    if (p.mouseMode >= 1 && p.mouseMode <= 5) g_cfg.mouseMode = p.mouseMode;
     if (p.keyMode >= 1 && p.keyMode <= 4) g_cfg.keyMode = p.keyMode;
     if (p.advanced == 0 || p.advanced == 1) g_cfg.advanced = p.advanced == 1;
     if (p.throwSlow == 0 || p.throwSlow == 1) g_cfg.throwSlow = p.throwSlow == 1;
