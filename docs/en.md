@@ -6,7 +6,7 @@ Swipe your photos, Tinder-style. Find your favorites!
 
 [⬇ Android APK](https://github.com/Take-No-Break/Choosen/releases/latest/download/Choosen-Android-arm64.apk) · [⬇ Windows ZIP](https://github.com/Take-No-Break/Choosen/releases/latest/download/Choosen-Windows-x64.zip)
 
-⚠️ The download buttons always give the newest release (0.17.0); install that one. 0.17.0 has not been scanned on VirusTotal yet. VirusTotal results for 0.16.0, recorded 2026-10-21: Windows 2/71 detections, investigation unresolved; Android 0/67. [Read the scan results](../SECURITY-CHECKS.md).
+⚠️ The download buttons always give the newest release (0.18.0); install that one. 0.18.0 has not been scanned on VirusTotal yet. VirusTotal results for 0.16.0, recorded 2026-10-21: Windows 2/71 detections, investigation unresolved; Android 0/67. [Read the scan results](../SECURITY-CHECKS.md).
 
 ## Like it? Love it? Pass?
 
