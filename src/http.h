@@ -28,6 +28,8 @@ struct HttpResponse {
 using HttpHandler = std::function<void(HttpRequest&, HttpResponse&)>;
 
 // Binds 127.0.0.1:port (or every network interface), INVALID_SOCKET on failure.
+// Winsock for this process (once; httpListen and any client socket need it first).
+void httpInit();
 SOCKET httpListen(int port, bool allInterfaces = false);
 // Serves connections until the listener is closed while *stop is true.
 void httpRun(SOCKET listener, HttpHandler handler, std::atomic<bool>* stop = nullptr);

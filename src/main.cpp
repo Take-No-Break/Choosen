@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <mutex>
 #include <semaphore>
 #include <thread>
 
@@ -27,6 +28,28 @@ std::atomic<int64_t> g_lastStreamEnd{0};
 std::atomic<int64_t> g_lastActivity{0};
 int64_t g_startMs = 0;
 bool g_stay = false;
+// Which data folder this server holds, as an opaque hash (the single-instance mutex's name): a
+// second launch hands over only to the server of its own data folder.
+std::string g_dataKey;
+// Set once this server has decided to end: it then refuses handovers, so a launch waits and takes
+// over instead of opening a window onto a server about to vanish.
+std::atomic<bool> g_exiting{false};
+// Activity is recorded, and the idle exit decided, under this lock: either a request (a launch's
+// probe included) counts before the watchdog looks, or the watchdog has already set g_exiting and
+// the probe is refused. Never both.
+std::mutex g_lifeMu;
+void noteActivity() {
+  std::lock_guard<std::mutex> lk(g_lifeMu);
+  g_lastActivity = nowMs();
+}
+// The one path that ends the server (the idle watchdog or /api/quit) claims it here; the other then
+// leaves the saving and exiting to it.
+bool claimExit() {
+  std::lock_guard<std::mutex> lk(g_lifeMu);
+  if (g_exiting) return false;
+  g_exiting = true;
+  return true;
+}
 bool g_diskWeb = false;  // --disk-web: serve web\ from disk instead of the copy inside the exe (development)
 bool g_uiV3 = false;     // --ui v3: the window shows Choosen V3 (/v3/) instead of the Version 1 page
 
@@ -55,30 +78,52 @@ std::wstring edgePath() {
   return L"";
 }
 
-// Asks whatever listens on the port whether it is Choosen. Also counts as activity for a running
-// Choosen, so it will not exit while the new window is still starting.
-bool probeChoosen(int port) {
+// Asks whatever listens on the port whether it is the Choosen of this data folder (and not ending).
+// Also counts as activity for a running Choosen, so it will not exit while the new window is still
+// starting. Gives up after `ms` in all (connecting included).
+bool probeChoosen(int port, ULONGLONG until) {
+  httpInit();  // a second launch probes before it listens: without Winsock every probe failed
+  auto left = [&] { const ULONGLONG now = GetTickCount64(); return now >= until ? 0 : (long)(until - now); };
   SOCKET s = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
   if (s == INVALID_SOCKET) return false;
-  DWORD tmo = 2000;
-  setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, (const char*)&tmo, sizeof tmo);
-  setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, (const char*)&tmo, sizeof tmo);
   sockaddr_in a{};
   a.sin_family = AF_INET;
   a.sin_port = htons((u_short)port);
   inet_pton(AF_INET, "127.0.0.1", &a.sin_addr);
   bool ok = false;
-  if (connect(s, (sockaddr*)&a, sizeof a) == 0) {
+  u_long nb = 1;
+  ioctlsocket(s, FIONBIO, &nb);  // connect with a deadline
+  bool connected = connect(s, (sockaddr*)&a, sizeof a) == 0;
+  if (!connected && WSAGetLastError() == WSAEWOULDBLOCK) {
+    fd_set w, e;
+    FD_ZERO(&w);
+    FD_ZERO(&e);
+    FD_SET(s, &w);
+    FD_SET(s, &e);
+    const long ms = left();
+    timeval tv{ms / 1000, (ms % 1000) * 1000};
+    connected = ms > 0 && select(0, nullptr, &w, &e, &tv) == 1 && FD_ISSET(s, &w);
+  }
+  nb = 0;
+  ioctlsocket(s, FIONBIO, &nb);
+  const std::string want = "\"dataKey\":\"" + g_dataKey + "\"";
+  if (connected && left() > 0) {
     std::string req = "GET /api/state HTTP/1.1\r\nHost: 127.0.0.1:" + std::to_string(port) +
                       "\r\nConnection: close\r\n\r\n";
-    if (httpSendAll(s, req.data(), req.size())) {
+    long ms = left();
+    DWORD tmo = (DWORD)(ms > 0 ? ms : 1);  // 0 would mean no timeout at all
+    setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, (const char*)&tmo, sizeof tmo);
+    if (ms > 0 && httpSendAll(s, req.data(), req.size())) {
       std::string resp;
       char buf[4096];
       int n;
-      while (resp.size() < 65536 && (n = recv(s, buf, sizeof buf, 0)) > 0) {
+      while (resp.size() < 65536 && (ms = left()) > 0) {
+        tmo = (DWORD)ms;
+        setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, (const char*)&tmo, sizeof tmo);
+        if ((n = recv(s, buf, sizeof buf, 0)) <= 0) break;
         resp.append(buf, n);
-        if (resp.find("\"app\":\"choosen\"") != std::string::npos) {
-          ok = true;
+        if (resp.find("\"app\":\"choosen\"") != std::string::npos) {  // dataKey, if any, comes before it
+          ok = resp.find(want) != std::string::npos;
           break;
         }
       }
@@ -150,10 +195,15 @@ void watchdog() {
     Sleep(2000);
     coreDailyBackup();  // the app may stay open for days
     if (g_stay || g_cfg.remote) continue;  // phones may connect any time: keep serving
-    int64_t now = nowMs();
-    bool idle = g_streams == 0 && now - g_lastStreamEnd > 20000 && now - g_lastActivity > 20000;
-    bool pastGrace = g_everStreamed ? true : now - g_startMs > 180000;
-    if (idle && pastGrace) {
+    bool mine = false;
+    {
+      std::lock_guard<std::mutex> lk(g_lifeMu);
+      int64_t now = nowMs();
+      bool idle = g_streams == 0 && now - g_lastStreamEnd > 20000 && now - g_lastActivity > 20000;
+      bool pastGrace = g_everStreamed ? true : now - g_startMs > 180000;
+      if (idle && pastGrace && !g_exiting) mine = g_exiting = true;  // no more handovers from here
+    }
+    if (mine) {
       logLine("no window open, exiting");
       coreSaveIndex();
       ExitProcess(0);
@@ -234,7 +284,7 @@ void handle(HttpRequest& q, HttpResponse& r) {
     r.body = "{\"error\":\"forbidden\"}";
     return;
   }
-  g_lastActivity = nowMs();
+  noteActivity();
   if (q.method == "POST" && q.headers["x-choosen"] != "1") {
     r.status = 403;
     r.body = "{\"error\":\"forbidden\"}";
@@ -251,7 +301,7 @@ void handleRemote(HttpRequest& q, HttpResponse& r) {
     r.body = "{\"error\":\"forbidden\"}";
     return;
   }
-  g_lastActivity = nowMs();
+  noteActivity();
   const std::string& p = q.path;
   if (p == "/api/pair" && q.method == "POST") {
     std::string token;
@@ -332,6 +382,7 @@ void route(HttpRequest& q, HttpResponse& r, bool remote) {
   }
   if (apiRoute(q, r.status, r.body)) {  // the routes every platform shares (api_routes.cpp)
     if (p == "/api/state" && remote) r.body = "{\"remote\":true," + r.body.substr(1);  // a phone hides settings
+    if (p == "/api/state" && !remote && !g_exiting) r.body = "{\"dataKey\":\"" + g_dataKey + "\"," + r.body.substr(1);
     if (p == "/api/config") remoteApply();
     return;
   }
@@ -362,12 +413,23 @@ void route(HttpRequest& q, HttpResponse& r, bool remote) {
     return;
   }
   if (p == "/api/quit" && q.method == "POST") {
-    coreSaveIndex();
-    r.body = "{\"ok\":true}";
-    std::thread([] {
-      Sleep(300);
-      ExitProcess(0);
-    }).detach();
+    if (!claimExit()) {  // already ending (the idle watchdog): it saves and exits
+      r.body = "{\"ok\":true}";
+      return;
+    }
+    try {
+      coreSaveIndex();
+      std::thread([] {
+        Sleep(300);
+        ExitProcess(0);
+      }).detach();
+      r.body = "{\"ok\":true}";
+    } catch (...) {  // the exit could not be set up: give the claim back, so a later quit can retry
+      std::lock_guard<std::mutex> lk(g_lifeMu);
+      g_exiting = false;
+      r.status = 500;
+      r.body = "{\"error\":\"could not quit\"}";
+    }
     return;
   }
   if (p == "/v3" || p == "/v3/") return serveV3("index.html", r);
@@ -411,19 +473,33 @@ int main() {
   // still be starting, so keep asking for a while.
   uint64_t h = 1469598103934665603ULL;
   for (wchar_t c : g_dataDir) h = (h ^ (uint64_t)towlower(c)) * 1099511628211ULL;
-  HANDLE single = CreateMutexW(nullptr, TRUE, (L"Local\\Choosen-" + widen(hex64(h))).c_str());
+  g_dataKey = hex64(h);
+  HANDLE single = CreateMutexW(nullptr, TRUE, (L"Local\\Choosen-" + widen(g_dataKey)).c_str());
   if (single && GetLastError() == ERROR_ALREADY_EXISTS) {
-    for (int attempt = 0; attempt < 30; ++attempt) {
-      for (int port = g_cfg.port; port < g_cfg.port + 10; ++port)
-        if (probeChoosen(port)) {
+    // Ask each port in turn (each probe has its own short deadline) and, between them, whether the
+    // running one has ended (then this launch starts instead); give up after 30 s in all.
+    bool mine = false;
+    const ULONGLONG giveUp = GetTickCount64() + 30000;
+    auto rest = [&] { const ULONGLONG now = GetTickCount64(); return now >= giveUp ? 0ULL : giveUp - now; };
+    while (!mine && rest() > 0) {
+      for (int port = g_cfg.port; port < g_cfg.port + 10 && !mine && rest() > 0; ++port) {
+        if (probeChoosen(port, std::min<ULONGLONG>(giveUp, GetTickCount64() + 1500))) {
           if (!noWindow) openWindow(port);
           return 0;
         }
-      Sleep(1000);
+        const DWORD w = WaitForSingleObject(single, 0);
+        mine = w == WAIT_OBJECT_0 || w == WAIT_ABANDONED;
+      }
+      if (!mine && rest() > 0) {
+        const DWORD w = WaitForSingleObject(single, (DWORD)std::min<ULONGLONG>(500, rest()));
+        mine = w == WAIT_OBJECT_0 || w == WAIT_ABANDONED;
+      }
     }
-    MessageBoxW(nullptr, L"Choosen はすでに起動していますが応答がありません。\n少し待ってからもう一度起動してください。",
-                L"Choosen", MB_ICONWARNING);
-    return 1;
+    if (!mine) {
+      MessageBoxW(nullptr, L"Choosen はすでに起動していますが応答がありません。\n少し待ってからもう一度起動してください。",
+                  L"Choosen", MB_ICONWARNING);
+      return 1;
+    }
   }
   // Version 2 (or another app) may have this data folder open: then it stays theirs.
   std::string holder;
@@ -447,7 +523,7 @@ int main() {
       break;
     }
     int err = WSAGetLastError();
-    if (probeChoosen(port)) {
+    if (probeChoosen(port, GetTickCount64() + 1500)) {
       if (!noWindow) openWindow(port);
       return 0;
     }

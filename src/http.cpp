@@ -44,9 +44,16 @@ bool httpSendAll(SOCKET s, const char* data, size_t n) {
   return true;
 }
 
+void httpInit() {
+  static const bool ready = [] {
+    WSADATA wsa;
+    return WSAStartup(MAKEWORD(2, 2), &wsa) == 0;
+  }();
+  (void)ready;
+}
+
 SOCKET httpListen(int port, bool allInterfaces) {
-  WSADATA wsa;
-  WSAStartup(MAKEWORD(2, 2), &wsa);
+  httpInit();
   SOCKET ls = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
   if (ls == INVALID_SOCKET) return INVALID_SOCKET;
   BOOL excl = TRUE;  // refuse to share the port with another process
