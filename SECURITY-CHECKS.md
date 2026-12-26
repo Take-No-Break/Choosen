@@ -12,16 +12,18 @@ The README badges show workflow execution status on the public main branch. A su
 
 ## Download results
 
-The newest release is **0.21.0**; it has not been submitted to VirusTotal yet. These VirusTotal results were recorded on 2026-10-21 for the exact **0.16.0** files (APK 4fdd3df8…, EXE 4014d703…). The Android APK and the EXE extracted from the published Windows ZIP were submitted. The ZIP itself was not submitted for a separate malware scan.
+The newest release is **0.21.0**; these VirusTotal results were recorded on 2026-12-26 for its exact files (APK 5d2aaf7b…, EXE 345fadf8…). The Android APK and the EXE extracted from the published Windows ZIP were submitted. The ZIP itself was not submitted for a separate malware scan.
 
 | File | Result |
 |---|---|
-| 0.16.0 Android APK | [0 / 67 detections](https://www.virustotal.com/gui/file/4fdd3df8fe6780935c63f3bcebd3093cc11476d03a870e861fc6e98f81335b79/detection) |
-| 0.16.0 Windows EXE inside the ZIP | [2 / 71 detections — investigation unresolved](https://www.virustotal.com/gui/file/4014d703b1c9f5e6ab607319d4f73e281e9c04f7a417a03f0a16d08cc8fa33b0/detection) |
+| 0.21.0 Android APK | [0 / 67 detections](https://www.virustotal.com/gui/file/5d2aaf7ba5fa0af4b4ee1cc82ed066f3d534df1e11c28b327d17cd0adb81d5a2/detection) |
+| 0.21.0 Windows EXE inside the ZIP | [2 / 70 detections — investigation unresolved](https://www.virustotal.com/gui/file/345fadf86c7dc55fecd7edfc864d98ea9355cdef1198aa9283ea195173c9ddcd/detection) |
+| 0.16.0 Android APK (2026-10-21) | [0 / 67 detections](https://www.virustotal.com/gui/file/4fdd3df8fe6780935c63f3bcebd3093cc11476d03a870e861fc6e98f81335b79/detection) |
+| 0.16.0 Windows EXE inside the ZIP (2026-10-21) | [2 / 71 detections — investigation unresolved](https://www.virustotal.com/gui/file/4014d703b1c9f5e6ab607319d4f73e281e9c04f7a417a03f0a16d08cc8fa33b0/detection) |
 
-For the 0.16.0 EXE, Microsoft reported **Trojan:Win32/Wacatac.B!ml** and SecureAge reported **Malicious**. Whether these are false positives has not been established. Avoid running the Windows binary until investigated.
+For both EXE files, Microsoft reported **Trojan:Win32/Wacatac.B!ml** and SecureAge reported **Malicious**. A local Microsoft Defender scan of the 0.21.0 files on 2026-12-26 (signatures 1.467.178.0) found no threats, which does not settle the VirusTotal result. Whether these are false positives has not been established. Avoid running the Windows binary until investigated.
 
-The APK report also lists two timeouts (Skyhigh and TEHTRIS) and six engines unable to process the file type. Those outcomes are not clean results. Counts and verdicts can change; the linked reports are authoritative. No result is a guarantee of safety, and results for other versions do not apply to these files.
+The 0.21.0 APK report also lists one timeout (Zillya) and six engines unable to process the file type. Those outcomes are not clean results. Counts and verdicts can change; the linked reports are authoritative. No result is a guarantee of safety, and results for other versions do not apply to these files.
 
 ## Source finding
 
