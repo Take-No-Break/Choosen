@@ -10,7 +10,7 @@ This repository contains the application source used by the Android and Windows 
 | `web3/` | Svelte and TypeScript interface: swipe, ranking, gallery, slideshow, settings, and translations. Android opens it by default; Windows serves it at /v3/. |
 | `web/` | JavaScript, HTML and CSS interface. Windows opens it at / by default; Android offers it as an alternative. |
 | `android/` | Java Android shell with WebView, JNI, and the shared C++ library. The interface is bundled into the APK. |
-| `app/`, `native/` | Separate Flutter/Dart client and C++ FFI library; not required by the Windows and Android builds described here. |
+| `native/` | Separate C++ library build of the shared core; not required by the Windows and Android builds described here. |
 | `ios/` | iOS client source using Swift, Objective-C++, WKWebView and Photos. Development and distribution are on hold. |
 | `checks/` | Verifies download integrity and documentation links; not part of the app runtime. |
 

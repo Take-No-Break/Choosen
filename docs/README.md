@@ -8,7 +8,7 @@
 - [Checks and scan results](../SECURITY-CHECKS.md)
 - [MIT license](../LICENSE)
 
-The application uses C++ for the shared core, Svelte/TypeScript/JavaScript for its screens, and Java for the Android shell. The separate Flutter client uses Dart. Python verifies release downloads and is not the application's implementation language.
+The application uses C++ for the shared core, Svelte/TypeScript/JavaScript for its screens, and Java for the Android shell. Python verifies release downloads and is not the application's implementation language.
 
 ## App guides
 

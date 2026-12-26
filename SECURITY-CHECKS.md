@@ -12,7 +12,7 @@ The README badges show workflow execution status on the public main branch. A su
 
 ## Download results
 
-The newest release is **0.19.0**; it has not been submitted to VirusTotal yet. These VirusTotal results were recorded on 2026-10-21 for the exact **0.16.0** files (APK 4fdd3df8…, EXE 4014d703…). The Android APK and the EXE extracted from the published Windows ZIP were submitted. The ZIP itself was not submitted for a separate malware scan.
+The newest release is **0.21.0**; it has not been submitted to VirusTotal yet. These VirusTotal results were recorded on 2026-10-21 for the exact **0.16.0** files (APK 4fdd3df8…, EXE 4014d703…). The Android APK and the EXE extracted from the published Windows ZIP were submitted. The ZIP itself was not submitted for a separate malware scan.
 
 | File | Result |
 |---|---|
@@ -35,6 +35,6 @@ Release checks verify the published files' sizes, SHA-256 hashes, archive conten
 
 | File | SHA-256 |
 |---|---|
-| Choosen-Android-arm64.apk | e37436979a4b96734c9ca7eec9e858115f1e3998528385a81c75aff75394e762 |
-| Choosen-Windows-x64.zip | 9439902b48c6e0f88a60e0748ae4116bbc0165cc3074dc287d51a90510bd3afa |
-| Choosen.exe inside the ZIP | 7550d2a2cd5cd0a83c11fe20d2657be6a448e8dd2b1b9c0139d5c71e0a7c280f |
+| Choosen-Android-arm64.apk | 5d2aaf7ba5fa0af4b4ee1cc82ed066f3d534df1e11c28b327d17cd0adb81d5a2 |
+| Choosen-Windows-x64.zip | 138057a700e8d1e9aa3d3df51ec527500ce165386319667fe815bf175b1a011e |
+| Choosen.exe inside the ZIP | 345fadf86c7dc55fecd7edfc864d98ea9355cdef1198aa9283ea195173c9ddcd |
