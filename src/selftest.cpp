@@ -768,6 +768,50 @@ int selftest() {
     apiRevoke("sp1", st);
   }
 
+  say("== reading the folders again: a picture added later is found and can be swiped");
+  {
+    const double was = g_cfg.reviewShare;
+    ConfigPatch only;
+    only.reviewShare = 1.0;  // reviews only
+    coreSetConfig(only);
+    const std::wstring later = widen(g_cfg.root) + L"\\B (2)\\added later.jpg";
+    std::string bytes = "a picture that was not there at the first scan";
+    auto offered = [](const char* filter) { return has(apiNext("B (2)", "", "", 50, filter), "added later.jpg"); };
+    CHECK(writeFileAtomic(later, bytes) && !offered("fresh"), "a new file is unknown until the folders are read again");
+    auto num = [](const std::string& json, const char* key) {
+      const size_t at = json.find(std::string("\"") + key + "\":");
+      return at == std::string::npos ? -1 : atoi(json.c_str() + at + strlen(key) + 3);
+    };
+    auto result = [](int scan) {  // {"scan":N,"added":..,"fresh":..} as /api/state keeps it
+      const std::string json = apiState();
+      const size_t at = json.find("{\"scan\":" + std::to_string(scan) + ",");
+      return at == std::string::npos ? std::string() : json.substr(at, json.find('}', at) - at);
+    };
+    const int scan = coreStartScan();
+    auto done = [&] { return has(apiState(), ("\"scansDone\":" + std::to_string(scan) + ",").c_str()); };
+    for (int i = 0; i < 400 && !done(); ++i) Sleep(25);
+    CHECK(scan > 0 && done() && num(result(scan), "added") == 1, "it finishes and reports one new picture");
+    CHECK(!offered("") && offered("fresh"), "reviews only leaves it out, but \"unrated only\" shows it");
+    DeleteFileW(later.c_str());
+    coreScanSync();
+    CHECK(!offered("fresh") && num(result(num(apiState(), "scansDone")), "added") == 0 && num(result(scan), "added") == 1 &&
+              num(result(scan), "fresh") == num(result(num(apiState(), "scansDone")), "fresh") + 1,
+          "a deleted file leaves with the next scan, and the earlier scan keeps its own result");
+    const int newest = num(apiState(), "scansDone");
+    const uint64_t before = coreVersion();
+    coreDebugLateScan(newest - 1);  // an older scan whose thread starts only now
+    CHECK(has(apiState(), "\"scanning\":false") && num(apiState(), "scansDone") == newest && coreVersion() == before,
+          "an older scan that comes late changes nothing");
+    std::vector<int> burst;
+    for (int k = 0; k < 8; ++k) burst.push_back(coreStartScan());
+    for (int i = 0; i < 400 && num(apiState(), "scansDone") < burst.back(); ++i) Sleep(25);
+    CHECK(num(apiState(), "scansDone") == burst.back() && has(apiState(), "\"scanning\":false"),
+          "eight scans asked for at once end with the last one");
+    ConfigPatch back;
+    back.reviewShare = was;
+    coreSetConfig(back);
+  }
+
   say("== settings: v0.4 files, Fast/Slow, advanced mode, keys of newer versions");
   {
     const Config saved = g_cfg;
@@ -1410,7 +1454,13 @@ int selftest() {
           "an unknown or missing token does not");
     std::string saved;
     CHECK(readFileBytes(data + L"\\remote-devices.txt", saved) && has(saved, token.c_str()), "paired phones are stored");
-    remoteForgetAll();
+    const std::wstring list = data + L"\\remote-devices.txt";
+    const int phones = remoteDeviceCount();
+    DeleteFileW(list.c_str());
+    CreateDirectoryW(list.c_str(), nullptr);  // the list cannot be written
+    CHECK(!remoteForgetAll() && remoteDeviceCount() == phones, "a removal that cannot be saved removes nothing and says so");
+    RemoveDirectoryW(list.c_str());
+    CHECK(remoteForgetAll(), "all phones can be removed");
     CHECK(!remoteAuthorized(req("GET", "/", {{"cookie", "choosen_token=" + token}})) && remoteDeviceCount() == 0,
           "unpairing all phones locks them out");
   }

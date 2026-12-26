@@ -44,6 +44,7 @@
   let {
     filter,
     scope,
+    hidden = '',
     onclose,
     browse = false,
     sort = 'score',
@@ -51,6 +52,7 @@
   }: {
     filter: string;
     scope: string;
+    hidden?: string;
     onclose: () => void;
     browse?: boolean; // スライド: by hand, in the gallery's order
     sort?: string;
@@ -131,8 +133,9 @@
       const kind = opts.kind || filter;
       const r =
         kind === 'picks'
-          ? await getJ<{ items: Card[] }>('/api/picks').catch(() => ({ items: [] as Card[] }))
+          ? await getJ<{ items: Card[] }>('/api/picks', { hidden }).catch(() => ({ items: [] as Card[] }))
           : await getJ<{ items: Card[] }>('/api/items', {
+              hidden,
               filter: kind,
               sort: 'random',
               seed: Math.floor(Math.random() * 1e9),
@@ -157,13 +160,14 @@
   async function more() {
     if (filter === 'picks') {
       if (items.length) return;
-      const r = await getJ<{ items: Card[] }>('/api/picks').catch(() => ({ items: [] as Card[] }));
+      const r = await getJ<{ items: Card[] }>('/api/picks', { hidden }).catch(() => ({ items: [] as Card[] }));
       items = r.items;
       total = items.length;
       return;
     }
     if (items.length && items.length >= total) return;
     const r = await getJ<{ total: number; items: Card[] }>('/api/items', {
+      hidden,
       filter,
       sort,
       seed,

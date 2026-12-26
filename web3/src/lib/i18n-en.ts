@@ -3,6 +3,37 @@
 import type { Dict } from './i18n';
 
 export const EN: Dict = {
+  '「{0}」を隠す': 'Hide “{0}”',
+  '「{0}」を再表示': 'Show “{0}”',
+  '標準§rank': 'Standard',
+  '減点§rank': 'Penalty',
+  '累計§rank': 'Points',
+  '星の数§rank': 'Stars',
+  'いいね§rank': 'Likes',
+  '評価件数で補正した好評率。星も好評に含みます。': 'Like rate adjusted for the number of ratings. Stars count as likes.',
+  '標準点から見送り1件につき1点引きます。': 'Each pass subtracts one point from the standard score.',
+  'いいね67点、星86点の合計。作品ごとに最新の評価を使います。': '67 per like, 86 per star. Only the latest rating per work counts.',
+  '星を付けた作品が多い順です。': 'Most starred works first.',
+  '星を含むいいねの数が多い順です。': 'Most likes first, including stars.',
+  'ランキングに戻る': 'Back to ranking',
+  '非表示のフォルダを見る': 'View hidden folders',
+  '戻る§rank': 'Back',
+  '非表示§rank': 'Hidden',
+  '順位の決め方': 'Ranking method',
+  '非表示のフォルダです。目のボタンで元に戻せます。': 'Hidden folders. Tap the eye to restore a folder.',
+  '「{0}」をランキングとギャラリーに戻す': 'Show “{0}” in the ranking and gallery',
+  '「{0}」をランキングとギャラリーから隠す': 'Hide “{0}” from the ranking and gallery',
+  '一致するフォルダがありません。': 'No matching folders.',
+  '非表示のフォルダはありません。': 'No hidden folders.',
+  'すべて非表示です。右上から戻せます。': 'All folders are hidden. Use Hidden to restore them.',
+  '作品を評価すると、ここに順位が表示されます。': 'Rate a work to see the ranking here.',
+  'ランキングデータ': 'Ranking data',
+  "バックアップをエクスポート": "Export backup",
+  "バックアップをインポート": "Import backup",
+  "評価の保存が終わってからインポートしてください": "Wait for ratings to finish saving before importing.",
+  "現在の評価履歴をバックアップの内容で置き換えます。元の履歴は自動で退避します。続けますか？": "Replace current ratings with this backup? Your current history will be saved automatically.",
+  "ランキングを復元しました": "Rankings restored",
+  "ランキングを復元できませんでした": "Could not restore rankings",
   'About this app': 'About this app',
   'Version {0}': 'Version {0}',
   '10 枚に 1 枚': '1 in 10',
@@ -39,7 +70,6 @@ export const EN: Dict = {
   '{0} ほか{1}': '{0} +{1}',
   '{0} スワイプ': ['{0} swipe', '{0} swipes'],
   '{0} フォルダ': ['{0} folder', '{0} folders'],
-  '{0} 台': ['{0} device', '{0} devices'],
   '{0} 枚': '{0} selected',
   '{0} 枚の写真': ['{0} picture', '{0} pictures'],
   '{0} 枚を「{1}」へコピーします。': ['This copies {0} picture to "{1}".', 'This copies {0} pictures to "{1}".'],
@@ -197,6 +227,31 @@ export const EN: Dict = {
     'Rate your pictures by swiping, and Choosen ranks your favorite pictures and folders.',
   '写真を移動するには、最初に一度だけ「すべてのファイルへのアクセス」を許可してください（Android の設定画面が開きます）。':
     'To move pictures, allow "All files access" once (this opens the Android settings).',
+  'フォルダを再読み込み': 'Reload folders',
+  'フォルダを読み直せませんでした': 'Could not reload the folders',
+  '新しい写真を {0} 枚見つけました（未評価のカード {1} 枚）': 'New pictures found: {0} (unrated cards: {1})',
+  '新しく追加された写真はありません（未評価のカード {0} 枚）': 'No pictures were added (unrated cards: {0})',
+  '新しい写真はありません': 'No new pictures',
+  '登録 {0} 台':
+    '{0} registered',
+  'すべて解除':
+    'Remove all',
+  'QR をスマホのカメラで読み取ると、PC の写真をスマホでスワイプできます（同じ Wi-Fi）。':
+    'Scan the QR code with your phone’s camera to swipe the PC’s pictures on the phone (same Wi-Fi).',
+  '「登録 {0} 台」は、登録が残っている数で、今つながっている数ではありません。アプリやブラウザのデータを消したスマホを登録し直すと、1 台分増えます。':
+    '“{0} registered” counts the saved registrations, not the phones connected now. A phone whose app or browser data was cleared adds one when it registers again.',
+  '登録したスマホをすべて解除しますか？ もう一度使うときは、QR で登録し直してください。評価は消えません。':
+    'Remove all registered phones? To use one again, register it with the QR code. Ratings are kept.',
+  'すべて解除しました':
+    'All phones removed',
+  '解除できませんでした':
+    'Could not remove the phones',
+  '選んだ評価の画像を、保存先の中に作る日付つきのフォルダへまとめてコピーします。アーカイブと見送りは移動もできます。評価は残ります。':
+    'Copies all pictures with the chosen rating into a dated folder inside the destination. Archived and passed pictures can also be moved. Ratings are kept.',
+  'すべての評価を1つのファイルに保存します（写真は含みません）。インポートすると、今の評価がそのファイルの内容に置き換わります。PC の入れ替えや、消えたときの復元に使います。':
+    'Saves all ratings in one file (no pictures). Importing replaces the current ratings with the ones in the file. Use it when changing PCs or to restore lost ratings.',
+  '選んだフォルダの評価だけを消します。写真は消えません。':
+    'Deletes only the ratings of the folders you choose. The pictures stay.',
   '写真を読み込んでいます…': 'Loading pictures…',
   '写真フォルダ': 'Photo folder',
   '写真フォルダ: {0}': 'Photo folders: {0}',

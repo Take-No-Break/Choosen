@@ -41,10 +41,10 @@ std::string randomHex(size_t bytes) {
   return s;
 }
 
-void saveDevices() {
+bool saveDevices() {
   std::string s = "# Choosen: phones allowed to connect (one token per line). Delete this file to unpair all.\n";
   for (auto& t : tokens) s += t + "\n";
-  writeFileAtomic(devicesPath(), s);
+  return writeFileAtomic(devicesPath(), s);
 }
 
 }  // namespace
@@ -186,12 +186,17 @@ int remoteDeviceCount() {
   return (int)tokens.size();
 }
 
-void remoteForgetAll() {
+bool remoteForgetAll() {
   std::lock_guard<std::mutex> lk(rmu);
+  auto before = std::move(tokens);
   tokens.clear();
+  if (!saveDevices()) {  // they would be back after a restart: nothing is removed, and the page says so
+    tokens = std::move(before);
+    return false;
+  }
   pairCode.clear();
-  saveDevices();
   logLine("remote: all phones unpaired");
+  return true;
 }
 
 std::string remoteStateJson(bool v3) {
@@ -237,7 +242,8 @@ bool remotePageFile(const std::string& p) {
 
 bool remoteAllowedPath(const std::string& method, const std::string& p) {
   static const char* blocked[] = {"/api/config", "/api/pickfolder", "/api/reveal", "/api/quit",
-                                  "/api/rescan", "/api/hiddenCount", "/api/remote", "/api/export", "/api/reset", "/api/sort"};
+                                  "/api/rescan", "/api/hiddenCount", "/api/remote", "/api/export", "/api/reset", "/api/sort",
+                                  "/api/ranking-backup", "/api/ranking-import"};
   for (auto b : blocked)
     if (p == b || p.rfind(std::string(b) + "/", 0) == 0) return false;
   (void)method;

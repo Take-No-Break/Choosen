@@ -531,6 +531,7 @@ void mergeFound(std::vector<Found>& batch, int gen, std::vector<Found>& check) {
       computeItem(item);
       byFp[f.fp] = (int)items.size();
       items.push_back(std::move(item));
+      scanAdded++;
     }
   }
   rebuildFolders();
@@ -625,7 +626,32 @@ void promoteCopies(int gen, const std::vector<std::wstring>& roots) {
   checkCopies(check, gen, roots);
 }
 
+int freshCards() {
+  int n = 0;
+  for (const Work& w : works) n += !items[leadOf(w)].touched;
+  return n;
+}
+
+// A scan has finished: its result is published as one entry that later scans do not change. What a
+// scan that was cut short had found already counts for the one that took over. `scanning` belongs to the newest scan.
+static void scanFinished(int gen, const std::string& error) {
+  std::lock_guard<std::mutex> lk(mu);
+  std::lock_guard<std::mutex> status(scanStatusMu);
+  scansDone = gen;
+  scanError = error;
+  scanResults.push_back({gen, scanAdded.exchange(0), freshCards(), error});
+  if (scanResults.size() > 64) scanResults.pop_front();  // a page asks every second: far more than it can miss
+  if (scanGen == gen) scanning = false;
+  version++;
+}
+
+// One scan at a time: an older one notices the newer number and leaves, then the newer one runs.
+// One whose turn comes after a newer scan was asked for changes nothing.
 void scanThread(int gen) {
+  static std::mutex running;
+  std::lock_guard<std::mutex> turn(running);
+  if (scanGen != gen) return;
+  std::string error;
   std::vector<std::wstring> roots;
   std::vector<int> levels;
   std::vector<std::string> ign;
@@ -637,9 +663,7 @@ void scanThread(int gen) {
     }
     for (auto& p : split(toLower(g_cfg.ignore), ';'))
       if (!p.empty()) ign.push_back(p);
-    scanError.clear();
   }
-  scanning = true;
   scanFound = scanHashed = scanToHash = scanDupes = scanSplit = 0;
   version++;
   int64_t t0 = nowMs();
@@ -657,11 +681,9 @@ void scanThread(int gen) {
     if (scanGen != gen) return;
   }
   if (std::count(scanned.begin(), scanned.end(), 1) < (int)roots.size()) {
-    std::lock_guard<std::mutex> lk(mu);
-    scanError = "フォルダが見つかりません";
+    error = "フォルダが見つかりません";
     if (std::count(scanned.begin(), scanned.end(), 1) == 0) {
-      scanning = false;
-      version++;
+      scanFinished(gen, error);
       return;
     }
   }
@@ -756,8 +778,7 @@ void scanThread(int gen) {
   logLine("scan done: " + std::to_string(scanFound.load()) + " files, " + std::to_string(scanToHash.load()) +
           " hashed, " + std::to_string(scanDupes.load()) + " duplicates, " +
           std::to_string(scanSplit.load()) + " different images sharing a fingerprint, " + std::to_string(nowMs() - t0) + " ms");
-  scanning = false;
-  version++;
+  scanFinished(gen, error);
 }
 
 std::string rootNameOf(const std::string& root) {

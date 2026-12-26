@@ -3,6 +3,37 @@
 import type { Dict } from './i18n';
 
 export const PT: Dict = {
+  '「{0}」を隠す': 'Ocultar “{0}”',
+  '「{0}」を再表示': 'Mostrar “{0}”',
+  '標準§rank': 'Padrão',
+  '減点§rank': 'Desconto',
+  '累計§rank': 'Pontos',
+  '星の数§rank': 'Estrelas',
+  'いいね§rank': 'Curtidas',
+  '評価件数で補正した好評率。星も好評に含みます。': 'Taxa de curtidas ajustada pelo número de avaliações. Inclui estrelas.',
+  '標準点から見送り1件につき1点引きます。': 'Cada obra pulada tira um ponto da nota padrão.',
+  'いいね67点、星86点の合計。作品ごとに最新の評価を使います。': '67 por curtida, 86 por estrela. Vale a última avaliação de cada obra.',
+  '星を付けた作品が多い順です。': 'Mais obras com estrela primeiro.',
+  '星を含むいいねの数が多い順です。': 'Mais curtidas primeiro, incluindo estrelas.',
+  'ランキングに戻る': 'Voltar ao ranking',
+  '非表示のフォルダを見る': 'Ver pastas ocultas',
+  '戻る§rank': 'Voltar',
+  '非表示§rank': 'Ocultas',
+  '順位の決め方': 'Critério do ranking',
+  '非表示のフォルダです。目のボタンで元に戻せます。': 'Pastas ocultas. Toque no olho para mostrar uma pasta de novo.',
+  '「{0}」をランキングとギャラリーに戻す': 'Mostrar “{0}” no ranking e na galeria',
+  '「{0}」をランキングとギャラリーから隠す': 'Ocultar “{0}” do ranking e da galeria',
+  '一致するフォルダがありません。': 'Nenhuma pasta encontrada.',
+  '非表示のフォルダはありません。': 'Nenhuma pasta oculta.',
+  'すべて非表示です。右上から戻せます。': 'Todas as pastas estão ocultas. Use Ocultas para restaurar.',
+  '作品を評価すると、ここに順位が表示されます。': 'Avalie uma obra para ver o ranking aqui.',
+  'ランキングデータ': 'Dados do ranking',
+  "バックアップをエクスポート": "Exportar backup",
+  "バックアップをインポート": "Importar backup",
+  "評価の保存が終わってからインポートしてください": "Aguarde o salvamento das avaliações antes de importar.",
+  "現在の評価履歴をバックアップの内容で置き換えます。元の履歴は自動で退避します。続けますか？": "Substituir as avaliações atuais pelo backup? O histórico atual será guardado automaticamente.",
+  "ランキングを復元しました": "Ranking restaurado",
+  "ランキングを復元できませんでした": "Não foi possível restaurar o ranking",
   'About this app': 'Sobre este app',
   'Version {0}': 'Versão {0}',
   '10 枚に 1 枚': '1 a cada 10',
@@ -39,7 +70,6 @@ export const PT: Dict = {
   '{0} ほか{1}': '{0} +{1}',
   '{0} スワイプ': ['{0} swipe', '{0} swipes'],
   '{0} フォルダ': ['{0} pasta', '{0} pastas'],
-  '{0} 台': ['{0} aparelho', '{0} aparelhos'],
   '{0} 枚': ['{0} selecionada', '{0} selecionadas'],
   '{0} 枚の写真': ['{0} foto', '{0} fotos'],
   '{0} 枚を「{1}」へコピーします。': ['Isso copia {0} foto para "{1}".', 'Isso copia {0} fotos para "{1}".'],
@@ -202,6 +232,31 @@ export const PT: Dict = {
     'Avalie suas fotos deslizando, e o Choosen monta o ranking das suas fotos e pastas favoritas.',
   '写真を移動するには、最初に一度だけ「すべてのファイルへのアクセス」を許可してください（Android の設定画面が開きます）。':
     'Para mover fotos, permita uma vez o "Acesso a todos os arquivos" (abre as configurações do Android).',
+  'フォルダを再読み込み': 'Recarregar pastas',
+  'フォルダを読み直せませんでした': 'Não foi possível recarregar as pastas',
+  '新しい写真を {0} 枚見つけました（未評価のカード {1} 枚）': 'Fotos novas encontradas: {0} (cartões sem avaliação: {1})',
+  '新しく追加された写真はありません（未評価のカード {0} 枚）': 'Nenhuma foto foi adicionada (cartões sem avaliação: {0})',
+  '新しい写真はありません': 'Nenhuma foto nova',
+  '登録 {0} 台':
+    '{0} registrados',
+  'すべて解除':
+    'Remover todos',
+  'QR をスマホのカメラで読み取ると、PC の写真をスマホでスワイプできます（同じ Wi-Fi）。':
+    'Leia o QR com a câmera do celular para avaliar no celular as fotos do PC (mesmo Wi-Fi).',
+  '「登録 {0} 台」は、登録が残っている数で、今つながっている数ではありません。アプリやブラウザのデータを消したスマホを登録し直すと、1 台分増えます。':
+    '“{0} registrados” conta os registros salvos, não os celulares conectados agora. Um celular que teve os dados do app ou do navegador apagados soma mais um ao se registrar de novo.',
+  '登録したスマホをすべて解除しますか？ もう一度使うときは、QR で登録し直してください。評価は消えません。':
+    'Remover todos os celulares registrados? Para usar de novo, registre com o QR. As avaliações são mantidas.',
+  'すべて解除しました':
+    'Todos os celulares foram removidos',
+  '解除できませんでした':
+    'Não foi possível remover os celulares',
+  '選んだ評価の画像を、保存先の中に作る日付つきのフォルダへまとめてコピーします。アーカイブと見送りは移動もできます。評価は残ります。':
+    'Copia todas as fotos com a avaliação escolhida para uma pasta com data dentro do destino. Fotos arquivadas e recusadas também podem ser movidas. As avaliações são mantidas.',
+  'すべての評価を1つのファイルに保存します（写真は含みません）。インポートすると、今の評価がそのファイルの内容に置き換わります。PC の入れ替えや、消えたときの復元に使います。':
+    'Salva todas as avaliações em um arquivo (sem fotos). Importar substitui as avaliações atuais pelas do arquivo. Use ao trocar de PC ou para recuperar avaliações.',
+  '選んだフォルダの評価だけを消します。写真は消えません。':
+    'Apaga só as avaliações das pastas escolhidas. As fotos continuam.',
   '写真を読み込んでいます…': 'Carregando fotos…',
   '写真フォルダ': 'Pasta de fotos',
   '写真フォルダ: {0}': 'Pastas de fotos: {0}',

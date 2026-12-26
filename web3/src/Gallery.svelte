@@ -7,7 +7,9 @@
   // スライド shows them sideways by hand (Story.svelte). The round button at the bottom left shows
   // the pictures in their own shapes (rows of one height; shapes beyond 9:16 or 16:9 are cut a
   // little), also kept per device.
-  import { flushSync } from 'svelte';
+  import { visibility } from './lib/visibility.svelte';
+  import { rankingFolderKey } from './lib/rankingPrefs';
+  import { flushSync, untrack } from 'svelte';
   import { getJ, postJ, thumbUrl, placeOf, fmtPts, IOS, PHONE_APP, type Card, type State } from './lib/api';
   import { svg } from './ui/icons';
   import { squareGrid, shapesGrid, type Grid } from './lib/vgrid';
@@ -271,7 +273,20 @@
   let scrollY = $state(0);
   let viewH = $state(0);
 
-  const folderView = $derived(byFolder && !scope && filter !== 'archived' && filter !== 'picks');
+  let hiddenOnly = $state(false);
+  const hidden = $derived(visibility.excluded(st.root ?? '', st.moreRoots));
+  let lastHidden = '';
+  const folderView = $derived(hiddenOnly || (byFolder && !scope && filter !== 'archived' && filter !== 'picks'));
+  function switchHidden() {
+    menu = null;
+    hiddenOnly = !hiddenOnly;
+    clearPicked();
+    reload();
+  }
+  function toggleFolder(path: string) {
+    visibility.toggle(st.root ?? '', path);
+    if (scope) scope = null;
+  }
   // where every tile goes (square, or the pictures' own shapes; a picture not measured yet is a square)
   const geo: Grid | null = $derived.by(() => {
     if (folderView || gridW <= 0) return null;
@@ -300,6 +315,7 @@
   });
 
   async function reload() {
+    lastHidden = hidden;
     req++;
     items = [];
     folders = [];
@@ -330,13 +346,14 @@
     try {
       if (filter === 'picks') {
         // the sub gallery: the pictures liked while playing, newest first, all at once
-        const r = await getJ<{ items: Card[] }>('/api/picks');
+        const r = await getJ<{ items: Card[] }>('/api/picks', { hidden });
         if (my !== req) return;
         total = r.items.length;
         items = r.items;
         return;
       }
       const r = await getJ<{ total: number; items: Card[] }>('/api/items', {
+        hidden,
         filter,
         sort,
         seed,
@@ -358,8 +375,12 @@
   async function loadFolders() {
     const my = req;
     try {
-      const r = await getJ<{ folders: FolderCard[] }>('/api/folderCards', { filter, sort: 'rank', scope: range.join('|') });
-      if (my === req) folders = r.folders;
+      const r = await getJ<{ folders: FolderCard[] }>('/api/folderCards', {
+        filter: hiddenOnly ? 'all' : filter, sort: 'rank', scope: hiddenOnly ? '' : range.join('|'),
+        hidden: hiddenOnly ? '' : hidden,
+      });
+      if (my === req) folders = r.folders.filter(f =>
+        visibility.hidden.has(rankingFolderKey(st.root ?? '', f.path)) === hiddenOnly);
     } catch {
       /* not ready yet */
     }
@@ -370,6 +391,7 @@
   $effect(() => {
     if (request && request.n !== handled) {
       handled = request.n;
+      hiddenOnly = false;
       filter = 'all';
       scope = { path: request.path, name: request.name };
       reload();
@@ -378,7 +400,15 @@
 
   // reload when shown after ratings changed (cheap: one page)
   $effect(() => {
-    if (active && st.version !== shownVersion && viewing === null) reload();
+    if (!active || viewing !== null) return;
+    const changed = hidden !== lastHidden;
+    if (changed || st.version !== shownVersion) untrack(() => {
+      if (changed) {
+        clearPicked();
+        if (scope && visibility.hidden.has(rankingFolderKey(st.root ?? '', scope.path.replace(/\/$/, '')))) scope = null;
+      }
+      reload();
+    });
   });
 
   function choose(f: string) {
@@ -527,63 +557,73 @@
 
 <section class="gallery">
   <div class="bar">
-    {#if scope}
-      <button class="back" title={t('戻る')} onclick={() => ((scope = null), reload())}>{@html svg('undo', 18)}</button>
-      <span class="title" title={scope.name}>{scope.name}</span>
-      {#if !st.remote}<button class="tool" title={t('このフォルダの評価をリセット')} onclick={askReset}>{@html svg('reset', 18)}</button>{/if}
+    {#if hiddenOnly}
+      <button class="tool hidden-toggle on" title={t('戻る')} onclick={switchHidden}>{@html svg('undo', 18)}</button>
+      <span class="title">{t('非表示§rank')} · {folders.length}</span>
     {:else}
-      <div class="lead">
-        <button class="chip icon" class:on={range.length > 0} title={t('範囲（フォルダ）: {0}', rangeLabel)} onclick={() => (picking = true)}>
-          {#if range.length}{@html svg('folder', 15)}<span class="lbl">{rangeLabel}</span>{:else}{@html svg('folderPlus', 18)}{/if}
-        </button>
-        <button class="chip icon" class:on={menu === 'kind' || !!kindLabel || folderView} title={t('種類')} onclick={() => (menu = menu === 'kind' ? null : 'kind')}>
-          {@html svg('filter', 16)}{#if kindLabel}<span class="lbl">{kindLabel}</span>{/if}{#if folderView}<span class="ic">{@html svg('folder', 14)}</span>{/if}
-        </button>
-        {#if menu === 'kind'}
+      {#if scope}
+        <button class="back" title={t('戻る')} onclick={() => ((scope = null), reload())}>{@html svg('undo', 18)}</button>
+        <span class="title" title={scope.name}>{scope.name}</span>
+        <button class="tool eye" title={t('「{0}」を隠す', scope.name)} onclick={() => scope && toggleFolder(scope.path.replace(/\/$/, ''))}>{@html svg('eye', 18)}</button>
+        {#if !st.remote}<button class="tool" title={t('このフォルダの評価をリセット')} onclick={askReset}>{@html svg('reset', 18)}</button>{/if}
+      {:else}
+        <div class="lead">
+          <button class="chip icon" class:on={range.length > 0} title={t('範囲（フォルダ）: {0}', rangeLabel)} onclick={() => (picking = true)}>
+            {#if range.length}{@html svg('folder', 15)}<span class="lbl">{rangeLabel}</span>{:else}{@html svg('folderPlus', 18)}{/if}
+          </button>
+          <button class="chip icon" class:on={menu === 'kind' || !!kindLabel || folderView} title={t('種類')} onclick={() => (menu = menu === 'kind' ? null : 'kind')}>
+            {@html svg('filter', 16)}{#if kindLabel}<span class="lbl">{kindLabel}</span>{/if}{#if folderView}<span class="ic">{@html svg('folder', 14)}</span>{/if}
+          </button>
+          {#if menu === 'kind'}
+            <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+            <div class="scrim" onclick={() => (menu = null)}></div>
+            <div class="menu left">
+              {#each FILTERS as [f, label] (f)}
+                <button class="item" class:on={filter === f} onclick={() => ((menu = null), choose(f))}>
+                  <span class="ck">{#if filter === f}{@html svg('check', 16)}{/if}</span>{label}
+                </button>
+              {/each}
+              <div class="msep"></div>
+              <button
+                class="item"
+                disabled={filter === 'archived' || filter === 'picks'}
+                onclick={() => ((menu = null), (byFolder = !byFolder), reload())}
+              >
+                <span class="ck">{#if folderView}{@html svg('check', 16)}{/if}</span>{t('フォルダ別')}
+              </button>
+            </div>
+          {/if}
+        </div>
+      {/if}
+      <span class="count num">{folderView ? folders.length : total}</span>
+      <div class="tools">
+        {#if !scope}
+          <button class="tool hidden-toggle" class:on={!!hidden} title={t('非表示のフォルダを見る')} onclick={switchHidden}>{@html svg('eyeOff', 18)}</button>
+        {/if}
+        {#if !folderView}
+          <button class="tool" class:on={menu === 'sort'} title={t('並び順: {0}', SORTS.find(([s]) => s === sort)?.[1])} onclick={() => (menu = menu === 'sort' ? null : 'sort')}>{@html svg('sort', 18)}</button>
+        {/if}
+        <button class="tool kind like" class:on={heartOn} title={t('好評')} onclick={() => toggleKind(true)}>{@html svg('heart', 18)}</button>
+        <button class="tool kind super" class:on={starOn} title={t('超好評')} onclick={() => toggleKind(false)}>{@html svg('star', 18)}</button>
+        <button class="tool" title={t('スライド（横にめくる）')} disabled={folderView || !total} onclick={() => (playing = 'browse')}>{@html svg('slides', 18)}</button>
+        <button class="tool" title={t('プレイ')} disabled={filter === 'archived'} onclick={() => (playing = 'play')}>{@html svg('play', 18)}</button>
+        {#if menu === 'sort'}
           <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
           <div class="scrim" onclick={() => (menu = null)}></div>
-          <div class="menu left">
-            {#each FILTERS as [f, label] (f)}
-              <button class="item" class:on={filter === f} onclick={() => ((menu = null), choose(f))}>
-                <span class="ck">{#if filter === f}{@html svg('check', 16)}{/if}</span>{label}
-              </button>
-            {/each}
-            <div class="msep"></div>
-            <button
-              class="item"
-              disabled={filter === 'archived' || filter === 'picks'}
-              onclick={() => ((menu = null), (byFolder = !byFolder), reload())}
-            >
-              <span class="ck">{#if folderView}{@html svg('check', 16)}{/if}</span>{t('フォルダ別')}
-            </button>
+          <div class="menu">
+            {#if menu === 'sort'}
+              {#each SORTS as [s, label] (s)}
+                <button class="item" class:on={s === sort} onclick={() => setSort(s)}>
+                  <span class="ck">{#if s === sort}{@html svg('check', 16)}{/if}</span>{label}
+                </button>
+              {/each}
+            {/if}
           </div>
         {/if}
       </div>
     {/if}
-    <span class="count num">{folderView ? folders.length : total}</span>
-    <div class="tools">
-      {#if !folderView}
-        <button class="tool" class:on={menu === 'sort'} title={t('並び順: {0}', SORTS.find(([s]) => s === sort)?.[1])} onclick={() => (menu = menu === 'sort' ? null : 'sort')}>{@html svg('sort', 18)}</button>
-      {/if}
-      <button class="tool kind like" class:on={heartOn} title={t('好評')} onclick={() => toggleKind(true)}>{@html svg('heart', 18)}</button>
-      <button class="tool kind super" class:on={starOn} title={t('超好評')} onclick={() => toggleKind(false)}>{@html svg('star', 18)}</button>
-      <button class="tool" title={t('スライド（横にめくる）')} disabled={folderView || !total} onclick={() => (playing = 'browse')}>{@html svg('slides', 18)}</button>
-      <button class="tool" title={t('プレイ')} disabled={filter === 'archived'} onclick={() => (playing = 'play')}>{@html svg('play', 18)}</button>
-      {#if menu === 'sort'}
-        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-        <div class="scrim" onclick={() => (menu = null)}></div>
-        <div class="menu">
-          {#if menu === 'sort'}
-            {#each SORTS as [s, label] (s)}
-              <button class="item" class:on={s === sort} onclick={() => setSort(s)}>
-                <span class="ck">{#if s === sort}{@html svg('check', 16)}{/if}</span>{label}
-              </button>
-            {/each}
-          {/if}
-        </div>
-      {/if}
-    </div>
   </div>
+  {#if hiddenOnly}<div class="notice">{folders.length ? t('非表示のフォルダです。目のボタンで元に戻せます。') : t('非表示のフォルダはありません。')}</div>{/if}
 
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
@@ -601,12 +641,16 @@
     {#if folderView}
       <div class="grid folders">
         {#each folders as f (f.path)}
-          <button class="tile ftile" onclick={() => openFolder(f)}>
-            <img src={thumbUrl(f.cover, 320)} alt="" loading="lazy" />
-            <span class="fname">{f.name}</span>
-            <span class="fcount num">{f.count}</span>
-            {#if f.rank > 0 && f.rank <= 3}<span class="medal m{f.rank} num">{f.rank}</span>{/if}
-          </button>
+          <div class="folder-cell">
+            <button class="tile ftile" disabled={hiddenOnly} onclick={() => openFolder(f)}>
+              <img src={thumbUrl(f.cover, 320)} alt="" loading="lazy" />
+              <span class="fname">{f.name}</span>
+              <span class="fcount num">{f.count}</span>
+              {#if f.rank > 0 && f.rank <= 3}<span class="medal m{f.rank} num">{f.rank}</span>{/if}
+            </button>
+            <button class="eye" title={hiddenOnly ? t('「{0}」を再表示', f.name) : t('「{0}」を隠す', f.name)}
+              onclick={() => toggleFolder(f.path)}>{@html svg(hiddenOnly ? 'eyeOff' : 'eye', 19)}</button>
+          </div>
         {/each}
       </div>
     {:else}
@@ -678,6 +722,7 @@
 
 {#if playing}
   <Story
+    {hidden}
     {filter}
     scope={scope ? scope.path : range.join('|')}
     browse={playing === 'browse'}
@@ -1058,7 +1103,22 @@
     color: #f2f3f5; /* on its dark badge in both looks */
     font-weight: 600;
   }
+  .notice { padding: 6px 14px; color: var(--muted); font-size: 13px; }
+  .folder-cell { position: relative; min-width: 0; container-type: inline-size; }
+  @container (max-width: 84px) {
+    .folder-cell .medal, .folder-cell .fcount { display: none; }
+    .folder-cell .fname { left: 3px; right: 3px; bottom: 3px; font-size: 11px; }
+    .folder-cell button.eye { top: 1px; right: 1px; width: 30px; height: 30px; }
+  }
+  .folder-cell .eye {
+    position: absolute; right: 4px; top: 4px; z-index: 2;
+    background: rgba(0,0,0,.65); color: white;
+    display: grid; place-items: center; cursor: pointer;
+    width: 36px; height: 36px; border-radius: 50%; border: none;
+  }
   .folders .ftile {
+    display: block;
+    width: 100%;
     aspect-ratio: 0.8;
   }
   .ftile::after {
@@ -1115,6 +1175,13 @@
     place-items: center;
     height: 50vh;
     color: var(--line);
+  }
+  @media (max-width: 480px) {
+    .bar { padding-inline: 4px; gap: 2px; }
+    .lead, .lead ~ .tools, .tools { gap: 0; }
+    .lead .chip.icon { min-width: 32px; padding-inline: 6px; }
+    .tool, .back { width: clamp(28px, 8.6vw, 34px); padding: 0; flex-shrink: 0; }
+    .count { font-size: 11px; }
   }
   /* selecting pictures */
   .tile.sel {

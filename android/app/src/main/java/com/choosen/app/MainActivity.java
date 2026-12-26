@@ -50,6 +50,8 @@ public class MainActivity extends Activity {
   /** Never resolved: every request to it is answered by shouldInterceptRequest. */
   static final String HOST = "choosen.app";
   private static final int REQ_PERMISSION = 1, REQ_PICK = 2;
+  private static final int REQ_RANK_EXPORT = 3, REQ_RANK_IMPORT = 4;
+  private static final int RANK_LIMIT = 32 * 1024 * 1024;
   /** Formats the WebView decodes itself; anything else (HEIC, TIFF, ...) is converted to JPEG. */
   private static final String[] BROWSER_FORMATS = {"jpg", "jpeg", "jfif", "png", "gif", "webp", "avif", "bmp"};
 
@@ -241,9 +243,52 @@ public class MainActivity extends Activity {
   @Override
   protected void onActivityResult(int code, int result, Intent data) {
     super.onActivityResult(code, result, data);
+    if (code == REQ_RANK_EXPORT || code == REQ_RANK_IMPORT) {
+      if (ownPage && result == RESULT_OK && data != null && data.getData() != null) {
+        final Uri uri = data.getData();
+        background.execute(() -> rankingFile(code, uri));
+      }
+      return;
+    }
     if (code != REQ_PICK) return;
     if (result == RESULT_OK && data != null && data.getData() != null) picked = treeToPath(data.getData());
     if (pickDone != null) pickDone.countDown();
+  }
+
+  private void rankingFile(int code, Uri uri) {
+    boolean ok = false;
+    try {
+      if (code == REQ_RANK_EXPORT) {
+        String result = Core.api("POST", "/api/ranking-backup", "", "");
+        if (!result.startsWith("200\n")) throw new IOException();
+        try (OutputStream output = getContentResolver().openOutputStream(uri, "wt")) {
+          if (output == null) throw new IOException();
+          output.write(result.substring(4).getBytes(StandardCharsets.UTF_8));
+        }
+        ok = true;
+      } else {
+        try (InputStream input = getContentResolver().openInputStream(uri)) {
+          if (input == null) throw new IOException();
+          ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+          byte[] buffer = new byte[32768];
+          for (int n; (n = input.read(buffer)) != -1;) {
+            if (bytes.size() + n > RANK_LIMIT) throw new IOException();
+            bytes.write(buffer, 0, n);
+          }
+          ok = Core.api("POST", "/api/ranking-import", "",
+              new String(bytes.toByteArray(), StandardCharsets.UTF_8)).startsWith("200\n");
+        }
+      }
+    } catch (IOException | RuntimeException ignored) {}
+    final boolean success = ok;
+    runOnUiThread(() -> {
+      String lang = Locale.getDefault().getLanguage();
+      String message = success
+          ? ("ja".equals(lang) ? "完了しました" : "pt".equals(lang) ? "Concluído" : "Done")
+          : ("ja".equals(lang) ? "ファイルを処理できませんでした" : "pt".equals(lang) ? "Não foi possível processar o arquivo" : "Could not process the backup file");
+      android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_LONG).show();
+      if (success && code == REQ_RANK_IMPORT && ownPage) web.reload();
+    });
   }
 
   /**
@@ -294,6 +339,18 @@ public class MainActivity extends Activity {
 
   /** POST requests with a body (shouldInterceptRequest cannot see bodies); called by app.js. */
   final class Bridge {
+    @JavascriptInterface
+    public void rankingFile(boolean importing) {
+      if (!ownPage) return;
+      runOnUiThread(() -> {
+        if (!ownPage) return;
+        Intent intent = new Intent(importing ? Intent.ACTION_OPEN_DOCUMENT : Intent.ACTION_CREATE_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType(importing ? "*/*" : "application/octet-stream");
+        if (!importing) intent.putExtra(Intent.EXTRA_TITLE, "choosen-ranking-" + System.currentTimeMillis() + ".choosen");
+        startActivityForResult(intent, importing ? REQ_RANK_IMPORT : REQ_RANK_EXPORT);
+      });
+    }
     @JavascriptInterface
     public String post(String url, String body) {
       if (!ownPage) return "403\n{}"; // a PC's page never reaches the phone's library

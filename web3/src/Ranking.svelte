@@ -7,6 +7,9 @@
   import { getJ, thumbUrl, IOS, type Card, type State } from './lib/api';
   import { svg } from './ui/icons';
   import { longpress } from './lib/longpress';
+  import { rankFolders, type RankMode } from './lib/ranking';
+  import { rankingFolderKey } from './lib/rankingPrefs';
+  import { visibility } from './lib/visibility.svelte';
   import Corner from './Corner.svelte';
   import SortSheet from './SortSheet.svelte';
 
@@ -34,12 +37,35 @@
   const waiting: string[] = [];
   let running = 0;
 
-  const shown = $derived(
-    rows
-      .filter((r) => r.artist && r.rank > 0)
-      .filter((r) => !query || r.name.toLowerCase().includes(query.toLowerCase()))
-      .sort((a, b) => a.rank - b.rank),
-  );
+  const modes: { id: RankMode; label: string; hint: string }[] = [
+    { id: 'standard', label: t('標準§rank'), hint: t('評価件数で補正した好評率。星も好評に含みます。') },
+    { id: 'net', label: t('減点§rank'), hint: t('標準点から見送り1件につき1点引きます。') },
+    { id: 'volume', label: t('累計§rank'), hint: t('いいね67点、星86点の合計。作品ごとに最新の評価を使います。') },
+    { id: 'stars', label: t('星の数§rank'), hint: t('星を付けた作品が多い順です。') },
+    { id: 'likes', label: t('いいね§rank'), hint: t('星を含むいいねの数が多い順です。') },
+  ];
+  const mode = $derived(visibility.mode);
+  const hidden = $derived(visibility.hidden);
+  let hiddenOnly = $state(false);
+  let list: HTMLElement;
+  const ranked = $derived(rankFolders(rows, mode));
+  const keyFor = (r: Row) => rankingFolderKey(st.root ?? '', r.path);
+  const concealed = $derived(ranked.filter(r => hidden.has(keyFor(r))));
+  const visibleRows = $derived(hiddenOnly ? concealed : ranked.filter(r => !hidden.has(keyFor(r))));
+  const shown = $derived(visibleRows.filter(r => !query || r.name.toLowerCase().includes(query.toLowerCase())));
+  function toggleFolder(r: Row) {
+    visibility.toggle(st.root ?? '', r.path);
+  }
+  function switchList() {
+    hiddenOnly = !hiddenOnly;
+    query = '';
+    sel = new Set();
+    list.scrollTop = 0;
+  }
+  function changeMode(id: RankMode) {
+    visibility.setMode(id);
+    list.scrollTop = 0;
+  }
 
   async function load() {
     shownVersion = st.version;
@@ -89,9 +115,11 @@
       want(path);
     }
   }
+  const topPaths = $derived(new Set(rows.filter(r => r.depth === 0).map(r => r.path)));
   async function best(path: string): Promise<Card[]> {
+    const scope = topPaths.has(path) ? path + '/' : path;
     const get = (filter: string) =>
-      getJ<{ items: Card[] }>('/api/items', { filter, scope: path, sort: 'score', limit: fit, offset: 0 }).then((r) => r.items);
+      getJ<{ items: Card[] }>('/api/items', { filter, scope, sort: 'score', limit: fit, offset: 0 }).then((r) => r.items);
     // its liked pictures first, then the rest of the folder by score until the strip is full
     const liked = await get('liked');
     if (liked.length >= fit) return liked;
@@ -109,6 +137,13 @@
   // ---- selecting folders (a long press starts it)
   let sel = $state(new Set<string>());
   let sorting = $state(false);
+  // A folder may have been hidden in Gallery while selected here.
+  $effect(() => {
+    if (sel.size && active && !sorting) {
+      const remaining = [...sel].filter(path => !hidden.has(rankingFolderKey(st.root ?? '', path)));
+      if (remaining.length !== sel.size) sel = new Set(remaining);
+    }
+  });
   function pick(path: string) {
     const next = new Set(sel);
     if (next.has(path)) next.delete(path);
@@ -149,41 +184,63 @@
   <div class="bar">
     <span class="search">{@html svg('folder', 16)}<input bind:value={query} placeholder={t('フォルダ名')} /></span>
     <span class="count num">{shown.length}</span>
+    <button class="hidden-toggle" aria-pressed={hiddenOnly} onclick={switchList}
+      title={hiddenOnly ? t('ランキングに戻る') : t('非表示のフォルダを見る')}>
+      {@html svg(hiddenOnly ? 'eye' : 'eyeOff', 18)}
+      {hiddenOnly ? t('戻る§rank') : t('非表示§rank')} {concealed.length}
+    </button>
     <Corner {st} />
   </div>
-  <div class="list" onscroll={onScroll}>
+  <div class="modes" role="group" aria-label={t('順位の決め方')}>
+    {#each modes as item}
+      <button data-mode={item.id} aria-pressed={mode === item.id} onclick={() => changeMode(item.id)}>{item.label}</button>
+    {/each}
+  </div>
+  <div class="hint" aria-live="polite">{hiddenOnly ? t('非表示のフォルダです。目のボタンで元に戻せます。') : modes.find(x => x.id === mode)?.hint}</div>
+  <div class="list" bind:this={list} onscroll={onScroll}>
     {#each shown as r, i (r.path)}
       {@const m = medal(r.rank)}
       {@const move = r.rank0 && r.rank0 > 0 ? r.rank0 - r.rank : 0}
-      <button
-        class="row"
-        class:top={!!m}
-        class:sel={sel.has(r.path)}
-        style:--m={m || 'transparent'}
-        style:--d={`${Math.min(i, 12) * 30}ms`}
-        use:visible={r.path}
-        use:longpress={{ onlong: () => !sel.has(r.path) && pick(r.path) }}
-        onclick={() => (sel.size ? pick(r.path) : onopen({ path: r.path, name: r.name }))}
-      >
-        {#if sel.size}<span class="tick" class:on={sel.has(r.path)}>{#if sel.has(r.path)}{@html svg('check', 14)}{/if}</span>{/if}
-        <span class="rank num" class:medal={!!m}>{r.rank}</span>
-        <span class="who">
-          <span class="name">{r.name}</span>
-          <span class="stats num">
-            <span style:color="var(--like)">{@html svg('heart', 13)}</span>{r.liked}
-            <span style:color="var(--super)">{@html svg('star', 13)}</span>{r.supers ?? 0}
-            {#if move}<span class:up={move > 0} class:down={move < 0}>{move > 0 ? `▲${move}` : `▼${-move}`}</span>{/if}
+      <div class="entry">
+        <button
+          class="row"
+          class:top={!!m}
+          class:sel={sel.has(r.path)}
+          style:--m={m || 'transparent'}
+          style:--d={`${Math.min(i, 12) * 30}ms`}
+          use:visible={r.path}
+          use:longpress={{ onlong: () => !hiddenOnly && !sel.has(r.path) && pick(r.path) }}
+          disabled={hiddenOnly}
+          onclick={() => (sel.size ? pick(r.path) : onopen({ path: r.depth === 0 ? r.path + '/' : r.path, name: r.name }))}
+        >
+          {#if sel.size}<span class="tick" class:on={sel.has(r.path)}>{#if sel.has(r.path)}{@html svg('check', 14)}{/if}</span>{/if}
+          <span class="rank num" class:medal={!!m}>{r.rank}</span>
+          <span class="who">
+            <span class="name">{r.name}</span>
+            <span class="stats num">
+              <span style:color="var(--like)">{@html svg('heart', 13)}</span>{r.liked}
+              <span style:color="var(--super)">{@html svg('star', 13)}</span>{r.supers ?? 0}
+              {#if move}<span class:up={move > 0} class:down={move < 0}>{move > 0 ? `▲${move}` : `▼${-move}`}</span>{/if}
+            </span>
           </span>
-        </span>
-        <span class="strip">
-          {#each previews[r.path] ?? [] as c (c.id)}
-            <img src={thumbUrl(c, 256)} alt="" loading="lazy" />
-          {:else}
-            {#each Array.from({ length: Math.min(fit, 8) }, (_, k) => k) as k (k)}<span class="ph"></span>{/each}
-          {/each}
-        </span>
-        <span class="score num" style:color={m || 'var(--text)'}>{r.score.toFixed(1)}</span>
-      </button>
+          <span class="strip">
+            {#each previews[r.path] ?? [] as c (c.id)}
+              <img src={thumbUrl(c, 256)} alt="" loading="lazy" />
+            {:else}
+              {#each Array.from({ length: Math.min(fit, 8) }, (_, k) => k) as k (k)}<span class="ph"></span>{/each}
+            {/each}
+          </span>
+          <span class="score num" style:color={m || 'var(--text)'}>{mode === 'net' || mode === 'standard' ? r.score.toFixed(1) : r.score}</span>
+        </button>
+        {#if !sel.size}
+          <button class="eye" onclick={() => toggleFolder(r)}
+            title={hiddenOnly ? t('「{0}」をランキングとギャラリーに戻す', r.name) : t('「{0}」をランキングとギャラリーから隠す', r.name)}>
+            {@html svg(hiddenOnly ? 'eyeOff' : 'eye', 20)}
+          </button>
+        {/if}
+      </div>
+    {:else}
+      <p class="empty">{query ? t('一致するフォルダがありません。') : hiddenOnly ? t('非表示のフォルダはありません。') : concealed.length ? t('すべて非表示です。右上から戻せます。') : t('作品を評価すると、ここに順位が表示されます。')}</p>
     {/each}
   </div>
   {#if sel.size}
@@ -255,6 +312,7 @@
     color: var(--muted);
   }
   .search input {
+    min-width: 0;
     flex: 1;
     border: none;
     background: transparent;
@@ -266,6 +324,48 @@
     color: var(--muted);
     font-size: 13px;
   }
+  .modes {
+    display: flex;
+    flex-wrap: wrap;
+    margin: 0 12px;
+    padding: 3px;
+    gap: 2px;
+    border-radius: 15px;
+    background: var(--surface-2);
+    align-self: flex-start;
+    width: min(600px, calc(100% - 24px));
+  }
+  .modes button, .hidden-toggle, .eye {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    border-radius: 12px;
+    min-height: 38px;
+    padding: 0 4px;
+    gap: 5px;
+  }
+  .modes button { flex: 1 0 auto; white-space: nowrap; }
+  .hidden-toggle { flex: none; padding: 0 8px; }
+  .eye:hover, .hidden-toggle:hover { background: var(--surface-2); color: var(--text); }
+  .ranking button[aria-pressed=true] { background: var(--accent); color: var(--on-accent); }
+  .hint, .empty { color: var(--muted); font-size: 12px; padding: 7px 18px 5px; }
+  .empty { text-align: center; }
+  .entry { position: relative; }
+  .entry .eye {
+    position: absolute;
+    right: 4px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 42px;
+    height: 42px;
+  }
   .list {
     flex: 1;
     overflow-y: auto;
@@ -275,10 +375,11 @@
     gap: 8px;
   }
   .row {
+    width: 100%;
     display: flex;
     align-items: center;
     gap: 14px;
-    padding: 10px 16px 10px 10px;
+    padding: 10px 52px 10px 10px;
     border-radius: 18px;
     border: 1px solid var(--line);
     background: linear-gradient(90deg, color-mix(in srgb, var(--m) 16%, transparent), transparent 60%), var(--surface);
@@ -294,7 +395,8 @@
   .row.top {
     border-color: color-mix(in srgb, var(--m) 50%, transparent);
   }
-  .row:hover {
+  .row:disabled { cursor: default; opacity: 1; }
+  .row:enabled:hover {
     transform: translateX(4px);
   }
   @keyframes slide {
@@ -378,7 +480,7 @@
   }
   .score {
     flex: none;
-    width: 56px;
+    min-width: 48px;
     text-align: right;
     font-size: 20px;
     font-weight: 800;
@@ -388,11 +490,19 @@
     filter: brightness(0.72) saturate(1.3);
   }
   @media (max-width: 759px) {
+    .bar { gap: 4px; padding: 4px 8px; }
+    .search { padding-inline: 8px; }
+    .entry .eye { top: 31px; }
     .row {
+      padding-right: 10px;
       flex-wrap: wrap;
-      gap: 8px 12px;
+      gap: 8px 6px;
     }
+    .score { margin-right: 40px; font-size: 17px; }
+    .stats { flex-wrap: wrap; gap: 2px; font-size: 11px; }
+    .stats span { margin-left: 1px; }
     .who {
+      min-width: 0;
       flex: 1;
     }
     .strip {
@@ -409,6 +519,9 @@
       height: auto;
       aspect-ratio: 1;
     }
+  }
+  @media (max-width: 390px) {
+    .modes button { font-size: 12px; padding: 0 2px; }
   }
   /* selecting folders */
   .row.sel {

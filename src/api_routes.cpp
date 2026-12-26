@@ -41,6 +41,18 @@ void parseQueryInto(const std::string& query, std::unordered_map<std::string, st
 bool apiRoute(const ApiCall& q, int& status, std::string& body) {
   const std::string& p = q.path;
   const bool post = q.method == "POST";
+  if (p == "/api/ranking-backup" && post) {
+    if (!exportRankingBackup(body)) {
+      status = 500;
+      body = "{\"ok\":false}";
+    }
+    return true;
+  }
+  if (p == "/api/ranking-import" && post) {
+    status = importRankingBackup(q.body);
+    body = status == 200 ? "{\"ok\":true}" : "{\"ok\":false}";
+    return true;
+  }
   coreSetLoosePages(q.param("each") == "1");
   if (p == "/api/state") {
     body = apiState();
@@ -60,15 +72,15 @@ bool apiRoute(const ApiCall& q, int& status, std::string& body) {
   }
   if (p == "/api/items") {
     body = apiItems(q.param("filter", "liked"), q.param("scope"), q.param("sort", "score"), q.paramInt("offset", 0),
-                    q.paramInt("limit", 120), std::strtoull(q.param("seed", "0").c_str(), nullptr, 10));
+                    q.paramInt("limit", 120), std::strtoull(q.param("seed", "0").c_str(), nullptr, 10), q.param("hidden"));
     return true;
   }
   if (p == "/api/folderCards") {
-    body = apiFolderCards(q.param("filter", "liked"), q.param("scope"), q.param("sort", "rank"));
+    body = apiFolderCards(q.param("filter", "liked"), q.param("scope"), q.param("sort", "rank"), q.param("hidden"));
     return true;
   }
   if (p == "/api/picks") {  // GET: the sub gallery; POST ?fp=&add=1|0: one picture in or out
-    body = post ? apiPick(q.param("fp"), q.paramInt("add", 1) != 0, status) : apiPicks();
+    body = post ? apiPick(q.param("fp"), q.paramInt("add", 1) != 0, status) : apiPicks(q.param("hidden"));
     return true;
   }
   if (p == "/api/revoke" && post) {
@@ -132,8 +144,7 @@ bool apiRoute(const ApiCall& q, int& status, std::string& body) {
     return true;
   }
   if (p == "/api/rescan" && post) {
-    coreStartScan();
-    body = "{\"ok\":true}";
+    body = "{\"ok\":true,\"scan\":" + std::to_string(coreStartScan()) + "}";
     return true;
   }
   if (p == "/api/history") {

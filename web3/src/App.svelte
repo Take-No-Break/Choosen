@@ -6,7 +6,7 @@
   // ranking's corner (and at the foot of the PC's rail). Every screen stays mounted, so switching
   // keeps its place.
   import { onMount } from 'svelte';
-  import { getJ, watchState, whenUnpaired, pairFromLink, useScreenFit, ANDROID, PHONE_APP, leavePc, type State } from './lib/api';
+  import { getJ, postJ, watchState, whenUnpaired, pairFromLink, useScreenFit, ANDROID, PHONE_APP, IOS, leavePc, type State } from './lib/api';
   import Pair from './Pair.svelte';
   import Welcome from './Welcome.svelte';
   import { svg } from './ui/icons';
@@ -15,6 +15,7 @@
   import Ranking from './Ranking.svelte';
   import Settings from './Settings.svelte';
   import { nav, type Tab } from './lib/nav.svelte';
+  import { reloadSeen } from './lib/reload.svelte';
 
   const BAR: { id: Tab; icon: 'logo' | 'layers' | 'crown'; label: string }[] = [
     { id: 'gallery', icon: 'layers', label: t('ギャラリー') },
@@ -66,6 +67,7 @@
 
   function arrive(s: State) {
     st = phone ? { ...s, remote: true } : s;
+    reloadSeen(s);
   }
 
   onMount(() => {
@@ -79,6 +81,10 @@
         phone = !!first.remote;
         useScreenFit(phone || PHONE_APP);
         arrive(first);
+        // the app keeps running after its window is closed (for the phone), so opening the window
+        // again is the moment to look for pictures added since. Also while a scan is running: it
+        // may have listed the folders before they were added
+        if (!phone && !IOS && first.hasRoot) postJ('/api/rescan').catch(() => {});
       } catch {
         failed = !unpaired;
         return;

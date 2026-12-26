@@ -1,5 +1,6 @@
 // The rating journal (append-only log of every rating) and its backups.
 #include "core_internal.h"
+#include <charconv>
 
 namespace core {
 
@@ -207,4 +208,87 @@ void backupJournal() {
 }
 
 }  // namespace core
+
+namespace {
+constexpr size_t kRankingBackupLimit = 32u << 20;
+constexpr char kRankingHeader[] = "CHOOSEN-RANKING-1\n";
+
+std::string rankingBackupBytes(const std::string& journal) {
+  uint64_t checksum = 14695981039346656037ULL;
+  for (unsigned char c : journal) checksum = (checksum ^ c) * 1099511628211ULL;
+  return std::string(kRankingHeader) + hex64(checksum) + "\n" + journal;
+}
+
+bool validRankingJournal(const std::string& journal) {
+  if (journal.find('\0') != std::string::npos) return false;
+  for (size_t pos = 0; pos < journal.size();) {
+    const auto end = journal.find('\n', pos);
+    if (end == std::string::npos || end - pos > 65536) return false;
+    auto line = journal.substr(pos, end - pos);
+    pos = end + 1;
+    if (!line.empty() && line.back() == '\r') line.pop_back();
+    const auto f = split(line, '\t');
+    if (f.size() < 4 || f[2].size() != 16 || f[3].size() != 1 ||
+        f[3].find_first_not_of("LSDKARX") != std::string::npos) return false;
+    uint64_t tick, ms, fp;
+    auto number = [](const std::string& s, uint64_t& n, int base) {
+      const auto result = std::from_chars(s.data(), s.data() + s.size(), n, base);
+      return result.ec == std::errc{} && result.ptr == s.data() + s.size();
+    };
+    if (!number(f[0], tick, 10) || tick > (1ULL << 60) ||
+        !number(f[1], ms, 10) || ms > 253402300799999ULL ||
+        !number(f[2], fp, 16) || fp == 0) return false;
+  }
+  return true;
+}
+}
+
+bool exportRankingBackup(std::string& out) {
+  std::lock_guard<std::mutex> lk(core::jmu);
+  const auto path = core::journalPath();
+  const auto size = core::fileSize(path);
+  std::string journal;
+  if (size >= 0 && (size > kRankingBackupLimit - 64 || !readFileBytes(path, journal))) return false;
+  if (!validRankingJournal(journal)) return false;
+  out = rankingBackupBytes(journal);
+  return true;
+}
+
+int importRankingBackup(const std::string& input) {
+  using namespace core;
+  if (input.size() > kRankingBackupLimit || input.rfind(kRankingHeader, 0) != 0) return 400;
+  const size_t offset = sizeof(kRankingHeader) - 1 + 17;
+  if (input.size() < offset) return 400;
+  const auto journal = input.substr(offset);
+  if (rankingBackupBytes(journal) != input || !validRankingJournal(journal)) return 400;
+  std::lock_guard<std::mutex> one(rateMu);
+  std::lock_guard<std::mutex> lock(mu);
+  std::lock_guard<std::mutex> jlock(jmu);
+  std::string current;
+  const auto path = journalPath();
+  if (fileSize(path) >= 0) {
+    if (!readFileBytes(path, current)) return 500;
+    auto recovery = g_dataDir + L"\\backup";
+    if (!platMakeDir(recovery)) return 500;
+    auto saved = recovery + L"\\before-import-" + std::to_wstring(nowMs()) + L".choosen";
+    if (fileSize(saved) >= 0 || !writeFileAtomic(saved, rankingBackupBytes(current))) return 500;
+  }
+  if (!writeFileAtomic(path, journal)) return 500;
+  for (auto& it : items) it.ev.clear();
+  cidMap.clear();
+  replacedBy.clear();
+  pendingCids.clear();
+  tick = 0;
+  sessionSwipes = 0;
+  loadJournal();
+  for (auto& it : items) {
+    std::stable_sort(it.ev.begin(), it.ev.end(), [](const Event& a, const Event& b) { return a.tick < b.tick; });
+    computeItem(it);
+  }
+  sessionTick0 = tick;
+  baselineDirty = true;
+  rebuildFolders();
+  version++;
+  return 200;
+}
 

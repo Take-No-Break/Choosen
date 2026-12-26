@@ -51,7 +51,7 @@ bool claimExit() {
   return true;
 }
 bool g_diskWeb = false;  // --disk-web: serve web\ from disk instead of the copy inside the exe (development)
-bool g_uiV3 = false;     // --ui v3: the window shows Choosen V3 (/v3/) instead of the Version 1 page
+bool g_uiV3 = true;      // V3 is the desktop interface; accept the old --ui v3 shortcut.
 
 const char* mimeFor(const std::string& ext) {
   if (ext == "jpg" || ext == "jpeg" || ext == "jfif") return "image/jpeg";
@@ -330,7 +330,7 @@ void handleRemote(HttpRequest& q, HttpResponse& r) {
 void route(HttpRequest& q, HttpResponse& r, bool remote) {
   const std::string& p = q.path;
 
-  if (p == "/") return serveStatic("index.html", r);
+  if (p == "/") return serveV3("index.html", r);
   if (p.rfind("/img/", 0) == 0 || p.rfind("/thumb/", 0) == 0) {
     bool thumb = p[1] == 't';
     int id = atoi(p.c_str() + (thumb ? 7 : 5));
@@ -381,6 +381,10 @@ void route(HttpRequest& q, HttpResponse& r, bool remote) {
     return;
   }
   if (apiRoute(q, r.status, r.body)) {  // the routes every platform shares (api_routes.cpp)
+    if (p == "/api/ranking-backup" && r.status == 200) {
+      r.type = "application/octet-stream";
+      r.headers = "Content-Disposition: attachment; filename=\"choosen-ranking.choosen\"\r\n";
+    }
     if (p == "/api/state" && remote) r.body = "{\"remote\":true," + r.body.substr(1);  // a phone hides settings
     if (p == "/api/state" && !remote && !g_exiting) r.body = "{\"dataKey\":\"" + g_dataKey + "\"," + r.body.substr(1);
     if (p == "/api/config") remoteApply();
@@ -395,8 +399,9 @@ void route(HttpRequest& q, HttpResponse& r, bool remote) {
     return;
   }
   if (p == "/api/remote/forget" && q.method == "POST") {
-    remoteForgetAll();
-    r.body = "{\"ok\":true}";
+    const bool ok = remoteForgetAll();
+    if (!ok) r.status = 500;
+    r.body = ok ? "{\"ok\":true}" : "{\"ok\":false}";
     return;
   }
   if (p == "/api/reveal" && q.method == "POST") {

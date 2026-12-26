@@ -9,6 +9,7 @@
   import type { FolderRow } from './lib/scope';
   import { svg } from './ui/icons';
   import FolderBrowser from './FolderBrowser.svelte';
+  import { reload, reloadFolders } from './lib/reload.svelte';
 
   let {
     st,
@@ -110,6 +111,10 @@
           <button class="row add" onclick={add}>
             <span class="ic">{@html svg('folderPlus', 18)}</span><span class="name">{t('新しいフォルダを追加')}</span>
           </button>
+          <button class="row add" disabled={reload.busy} onclick={reloadFolders}>
+            <span class="ic">{@html svg('refresh', 18)}</span><span class="name">{reload.busy ? t('写真を読み込んでいます…') : t('フォルダを再読み込み')}</span>
+          </button>
+          {#if reload.text}<p class="msg">{reload.text}</p>{/if}
         {/if}
         {#if msg}<p class="msg">{msg}</p>{/if}
       </div>

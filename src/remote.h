@@ -22,7 +22,7 @@ bool remotePair(const std::string& code, std::string& token, const std::string& 
 std::string remoteToken(const HttpRequest& q);  // the token in a request's cookie, "" if none
 bool remoteAuthorized(const HttpRequest& q);  // carries the token of a paired phone
 int remoteDeviceCount();
-void remoteForgetAll();
+bool remoteForgetAll();  // false: could not be saved, every phone stays registered
 // For the settings tab. v3: the QR link opens the V3 page (/v3/) instead of the normal one.
 std::string remoteStateJson(bool v3 = false);
 

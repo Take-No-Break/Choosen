@@ -50,8 +50,11 @@ std::string rootName;
 std::atomic<uint64_t> version{1};
 
 std::atomic<bool> scanning{false};
+std::mutex scanStatusMu;
 
-std::atomic<int> scanGen{0}, scanFound{0}, scanHashed{0}, scanToHash{0}, scanDupes{0}, scanSplit{0};
+std::atomic<int> scanGen{0}, scanFound{0}, scanHashed{0}, scanToHash{0}, scanDupes{0}, scanSplit{0}, scanAdded{0}, scansDone{0};
+// scanAdded: pictures found for the first time since a scan last finished; scansDone: the newest finished scan
+std::deque<ScanResult> scanResults;
 // scanDupes: copies found by the last scan; scanSplit: different images that shared a fingerprint
 std::vector<Copy> copies;
 std::vector<int> rootDeepest;
@@ -201,10 +204,18 @@ static void coreInitLocked() {
           std::to_string(nowMs() - t0) + " ms");
 }
 
-void coreStartScan() {
-  if (g_cfg.root.empty()) return;
-  int gen = ++scanGen;
+// The newest scan owns `scanning`: its number and the flag change together (see scanFinished).
+static int newScan() {
+  std::lock_guard<std::mutex> lk(scanStatusMu);
+  scanning = true;
+  return ++scanGen;
+}
+
+int coreStartScan() {
+  if (g_cfg.root.empty()) return 0;
+  const int gen = newScan();
   std::thread(scanThread, gen).detach();
+  return gen;
 }
 
 void coreSaveIndex() {
@@ -322,6 +333,7 @@ std::string coreSetConfig(const ConfigPatch& p) {
       g_cfg.root = newRoots.empty() ? std::string() : newRoots[0];
       g_cfg.moreRoots.assign(newRoots.size() > 1 ? newRoots.begin() + 1 : newRoots.end(), newRoots.end());
       copies.clear();  // found and checked again by the rescan
+      if (newRoots.empty()) scanError.clear();  // no scan follows that would
       rootName = rootNameOf(g_cfg.root);
       // Images of a folder that stays keep their place under its new position. Images of a folder
       // that was removed leave the library; their ratings stay in the journal, and when their files
@@ -413,7 +425,11 @@ bool itemFile(int id, const std::string& fpHex, std::wstring& path, uint64_t& fp
 
 void coreResetForTest() {
   std::lock_guard<std::mutex> lk(mu);
-  scanGen++;  // cancels any running scan
+  {  // cancels any running scan
+    std::lock_guard<std::mutex> status(scanStatusMu);
+    scanGen++;
+    scanning = false;
+  }
   items.clear();
   copies.clear();
   works.clear();
@@ -432,9 +448,10 @@ void coreResetForTest() {
 }
 
 void coreScanSync() {
-  int gen = ++scanGen;
-  scanThread(gen);
+  scanThread(newScan());
 }
+
+void coreDebugLateScan(int gen) { scanThread(gen); }
 
 int coreDebugHashed() { return scanToHash.load(); }
 

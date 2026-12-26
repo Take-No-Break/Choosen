@@ -5,13 +5,15 @@
   import { matchFolder } from './lib/folders';
   import { keyLegend, pageKeys } from './lib/keys';
   import { mouseLegend, mouseMap, type MouseInput } from './lib/mouse';
-  import { getJ, postJ, ANDROID, IOS, openIosSettings, openPc, lastPc, iconColor, setIconColor, type State } from './lib/api';
+  import { outbox } from "./lib/ratings";
+  import { getJ, postJ, androidRankingFile, ANDROID, IOS, openIosSettings, openPc, lastPc, iconColor, setIconColor, type State } from './lib/api';
   import { type Intensity } from './lib/burst';
   import { fx, setFx } from './lib/fx.svelte';
   import { prefs, setLayout, toggleAutoNext, setButtonStyle, type ButtonStyle } from './lib/prefs.svelte';
   import { theme, setTheme, type Theme } from './lib/theme.svelte';
   import { svg } from './ui/icons';
   import FolderBrowser from './FolderBrowser.svelte';
+  import { reload, reloadFolders } from './lib/reload.svelte';
   import ResetPicker from './ResetPicker.svelte';
   import SortSheet from './SortSheet.svelte';
 
@@ -20,6 +22,53 @@
 
   let busy = $state(false);
   let toast = $state('');
+  let savingRanking = $state(false);
+  let rankingInput: HTMLInputElement;
+  async function saveRanking() {
+    if (ANDROID) { androidRankingFile?.(false); return; }
+    savingRanking = true;
+    try {
+      const response = await fetch('/api/ranking-backup', { method: 'POST', headers: { 'X-Choosen': '1' } });
+      if (!response.ok) throw new Error();
+      const url = URL.createObjectURL(await response.blob());
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `choosen-ranking-${new Date().toISOString().replace(/[:.]/g, '-')}.choosen`;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 30_000);
+    } catch {
+      say(t('保存できませんでした'));
+    } finally {
+      savingRanking = false;
+    }
+  }
+  function allowRankingImport() {
+    if (outbox.pending) { say(t('評価の保存が終わってからインポートしてください')); return false; }
+    return confirm(t('現在の評価履歴をバックアップの内容で置き換えます。元の履歴は自動で退避します。続けますか？'));
+  }
+  function chooseRankingImport() {
+    if (!ANDROID) { rankingInput.click(); return; }
+    if (allowRankingImport()) androidRankingFile?.(true);
+  }
+  async function importRanking(e: Event) {
+    const input = e.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file || !allowRankingImport()) return;
+    savingRanking = true;
+    try {
+      if (file.size > 32 * 1024 * 1024) throw new Error();
+      const response = await fetch('/api/ranking-import', { method: 'POST', headers: { 'X-Choosen': '1' }, body: file });
+      if (!response.ok) throw new Error();
+      say(t('ランキングを復元しました'));
+    } catch {
+      say(t('ランキングを復元できませんでした'));
+    } finally {
+      savingRanking = false;
+    }
+  }
   function say(t: string) {
     toast = t;
     setTimeout(() => toast === t && (toast = ''), 2500);
@@ -152,8 +201,11 @@
   let pairing = $state(false);
   let pairedAt = 0;
   let pollTimer = 0;
+  let asks = 0;
   async function refreshRemote() {
-    remote = await getJ<Remote>('/api/remote', { ui: 'v3' }).catch(() => null);
+    const ask = ++asks;
+    const r = await getJ<Remote>('/api/remote', { ui: 'v3' }).catch(() => null);
+    if (ask === asks) remote = r; // an older answer that comes late changes nothing
   }
   $effect(() => {
     refreshRemote();
@@ -165,6 +217,14 @@
     await postJ('/api/remote/pair').catch(() => {});
     pairing = true;
     poll();
+  }
+  async function forgetPhones() {
+    if (!confirm(t('登録したスマホをすべて解除しますか？ もう一度使うときは、QR で登録し直してください。評価は消えません。'))) return;
+    await postJ('/api/remote/forget').then(
+      () => say(t('すべて解除しました')),
+      () => say(t('解除できませんでした')),
+    );
+    refreshRemote();
   }
   async function poll() {
     clearTimeout(pollTimer);
@@ -277,6 +337,10 @@
         </div>
       {/each}
       <button class="item add" disabled={busy} onclick={addFolder}>{@html svg('folderPlus', 18)}<span>{t('追加')}</span></button>
+      {#if folders.length}
+        <button class="item add" disabled={reload.busy} onclick={reloadFolders}>{@html svg('refresh', 18)}<span>{reload.busy ? t('写真を読み込んでいます…') : t('フォルダを再読み込み')}</span></button>
+        {#if reload.text}<p class="muted found">{reload.text}</p>{/if}
+      {/if}
       {#if !st.remote}
         <button class="item add" onclick={() => (sorting = true)}>{@html svg('layers', 18)}<span>{t('評価ごとにサブフォルダへ分ける')}</span></button>
       {/if}
@@ -424,16 +488,19 @@
 
       <div class="group">
         <div class="item">
-          <span class="label">{t('スマホでスワイプ')}{#if remote?.devices}<small class="num">{t('{0} 台', remote.devices)}</small>{/if}</span>
+          <span class="label">{t('スマホでスワイプ')}{#if remote?.devices}<small class="num">{t('登録 {0} 台', remote.devices)}</small>{/if}</span>
           <span class="ctl">
+            {#if remote?.devices}<button class="btn" onclick={forgetPhones}>{t('すべて解除')}</button>{/if}
             {#if remote?.on}<button class="btn" onclick={() => config({ remote_access: 0 }).then(refreshRemote)}>{t('オフ')}</button>{/if}
             <button class="btn primary" onclick={startPhone}>QR</button>
           </span>
         </div>
+        <p class="how help">{t('QR をスマホのカメラで読み取ると、PC の写真をスマホでスワイプできます（同じ Wi-Fi）。')}{#if remote?.devices}<br />{t('「登録 {0} 台」は、登録が残っている数で、今つながっている数ではありません。アプリやブラウザのデータを消したスマホを登録し直すと、1 台分増えます。', remote.devices)}{/if}</p>
       </div>
 
       <div class="group">
         <div class="item head"><span class="label">{t('エクスポート')}</span></div>
+        <p class="how help">{t('選んだ評価の画像を、保存先の中に作る日付つきのフォルダへまとめてコピーします。アーカイブと見送りは移動もできます。評価は残ります。')}</p>
         <div class="item">
           <select bind:value={what} onchange={() => !canMove && (move = false)}>
             {#each KINDS as [k, label] (k)}<option value={k}>{label}</option>{/each}
@@ -455,8 +522,17 @@
           </div>
         {/if}
       </div>
-
-      <button class="btn quiet" onclick={quit}>{t('Choosen を終了')}</button>
+    {/if}
+    {#if !st.remote && !IOS && (!ANDROID || androidRankingFile)}
+      <div class="group">
+        <div class="item head"><span class="label">{t('ランキングデータ')}</span></div>
+        <p class="how help">{t('すべての評価を1つのファイルに保存します（写真は含みません）。インポートすると、今の評価がそのファイルの内容に置き換わります。PC の入れ替えや、消えたときの復元に使います。')}</p>
+        <div class="item">
+          <button class="btn" disabled={savingRanking} onclick={saveRanking}>{t('バックアップをエクスポート')}</button>
+          <button class="btn" disabled={savingRanking} onclick={chooseRankingImport}>{t('バックアップをインポート')}</button>
+          <input type="file" hidden accept=".choosen" bind:this={rankingInput} onchange={importRanking} />
+        </div>
+      </div>
     {/if}
     {#if !st.remote}
       <div class="group">
@@ -464,7 +540,11 @@
           <span class="label">{t('ランキングデータを初期化')}</span>
           <span class="muted">{t('フォルダごと ›')}</span>
         </button>
+        <p class="how help">{t('選んだフォルダの評価だけを消します。写真は消えません。')}</p>
       </div>
+    {/if}
+    {#if !st.remote && !IOS && !ANDROID}
+      <button class="btn quiet" onclick={quit}>{t('Choosen を終了')}</button>
     {/if}
     <div class="group about">
       <div class="item head"><span class="label">{t('About this app')}</span></div>
@@ -880,6 +960,10 @@
     font-size: 34px;
     font-weight: 800;
     letter-spacing: 8px;
+  }
+  .found {
+    margin: 0;
+    padding: 0 14px 10px;
   }
   .toast {
     position: fixed;

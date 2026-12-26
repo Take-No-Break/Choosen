@@ -21,6 +21,13 @@ export interface Card {
   at?: number;
 }
 
+export interface ScanResult {
+  scan: number;
+  added: number; // pictures it found for the first time
+  fresh: number; // unrated cards after it
+  error: string;
+}
+
 export interface State {
   version: number;
   instance: string;
@@ -36,6 +43,8 @@ export interface State {
   artistDepth: number;
   remote?: boolean;
   scanning?: boolean;
+  scans?: ScanResult[]; // the last finished scans, oldest first (POST /api/rescan answers its number)
+  scanError?: string;
   root?: string; // the first photo folder
   moreRoots?: string[]; // the further photo folders
   maxDepths?: number[]; // one subfolder limit per photo folder (-1 = all)
@@ -53,6 +62,7 @@ export function fmtPts(p: number, over: boolean | undefined): string {
 // Inside the Android app (MainActivity): no server; a request body cannot pass through the WebView,
 // so POSTs with a body go over the app's bridge, which answers "<status>\n<json>".
 interface AndroidBridge {
+  rankingFile?(importing: boolean): void;
   post(url: string, body: string): string;
   setUi(ui: string): void;
   openPc(addr: string, code: string): string; // "ok", or why not ("address")
@@ -67,6 +77,7 @@ interface AndroidBridge {
 }
 const bridge = typeof window === 'undefined' ? undefined : (window as unknown as { ChoosenAndroid?: AndroidBridge }).ChoosenAndroid;
 export const ANDROID = !!bridge;
+export const androidRankingFile = bridge?.rankingFile ? (importing: boolean) => bridge.rankingFile!(importing) : undefined;
 
 // Inside the iPhone app (ios/): no server either. The page's requests are answered by the app
 // (choosen://app/…); POSTs with a body, saving a picture and opening the Settings app go over

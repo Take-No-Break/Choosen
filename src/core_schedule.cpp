@@ -226,7 +226,7 @@ using namespace core;
 //  4. when nothing is due: the next images to become due ("ahead"), then the ones just seen
 // With skip_passed on, a card whose latest verdict is a pass never comes back in this order (the
 // re-swipe of passes, filter "passed", still shows them).
-// filter "fresh" = unrated cards only; "liked" / "likeOnly" / "super" / "passed" = re-swipe cards of that class
+// filter "fresh" = unrated cards only, whatever the review share is; "liked" / "likeOnly" / "super" / "passed" = re-swipe cards of that class
 // (curating), least recently rated first so every card gets its turn before any comes round again.
 // exclude = ids already in the client's queue (never returned); recent = ids just shown (used last).
 std::string apiNext(const std::string& scope, const std::string& exclude, const std::string& recent, int n,
@@ -272,7 +272,7 @@ std::string apiNext(const std::string& scope, const std::string& exclude, const 
     if (rec.count(i)) {
       lastResort.push_back({(double)it.due, i});
     } else if (!it.touched) {
-      if (!reviewsOnly) fresh.push_back({(double)(mix64(items[i].fp ^ sessionSeed) >> 11), i});
+      if (freshOnly || !reviewsOnly) fresh.push_back({(double)(mix64(items[i].fp ^ sessionSeed) >> 11), i});
     } else if (isDue && it.hold) {
       holds.push_back({(double)it.due, i});
     } else if (isDue) {

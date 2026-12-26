@@ -18,6 +18,7 @@
   import { svg } from './ui/icons';
   import ScopePicker from './ScopePicker.svelte';
   import FolderSheet from './FolderSheet.svelte';
+  import { reload, reloadFolders } from './lib/reload.svelte';
   import { photoFolders, readOff, scopeOfOn } from './lib/folders';
   import { fx, setFx } from './lib/fx.svelte';
   import { prefs, toggleInfo } from './lib/prefs.svelte';
@@ -123,12 +124,27 @@
     ];
   });
   const target = $derived(targets.find((t) => t.v === filter) ?? targets[0]);
+  // after フォルダを再読み込み: the unrated pictures first, then back to the usual mix
+  let newFirst = false;
+  let reloadsSeen = untrack(() => reload.done);
+  $effect(() => {
+    if (reload.done === reloadsSeen) return;
+    reloadsSeen = reload.done;
+    untrack(() => {
+      if (!reload.fresh) return; // not st.fresh: the live state may arrive after this
+      choose({ filter: 'fresh' });
+      newFirst = true;
+    });
+  });
   function choose(next: { scope?: string[]; label?: string; filter?: string }) {
     if (next.scope) {
       scope = next.scope;
       scopeLabel = next.label ?? t('すべて');
     }
-    if (next.filter !== undefined) filter = next.filter;
+    if (next.filter !== undefined) {
+      filter = next.filter;
+      newFirst = false;
+    }
     picking = false;
     targetMenu = false;
     gen++;
@@ -219,6 +235,7 @@
       remaining = scope.length && r.counts && !CURATE.has(filter) ? (filter === 'fresh' ? r.counts.fresh : r.counts.fresh + r.counts.due) : null;
       const have = new Set(queue.map((c) => c.id));
       queue = [...queue, ...r.items.filter((c) => !have.has(c.id))];
+      if (!queue.length && newFirst) return choose({ filter: '' }); // finally asks again
       exhausted = queue.length === 0;
       queue.slice(0, 6).forEach(preload);
     } catch {
@@ -642,11 +659,13 @@
       history = [...history.slice(-399), { card, verdict: v, cid }];
       if (remaining !== null) remaining = Math.max(0, remaining - 1);
     }
-    if (queue.length < 4) refill();
-    queue.slice(0, 6).forEach(preload);
     outbox.push({ id: card.id, fp: card.fp, a: LETTER[v], cid, replace: replace?.cid ?? '' }).then((saved) => {
       if (saved?.item && last === info) last = { ...info, after: saved.item.p };
     });
+    // after the push: the rating on its way keeps its card out of the answer (the last unrated
+    // picture came straight back otherwise)
+    if (queue.length < 4) refill();
+    queue.slice(0, 6).forEach(preload);
   }
 
   /** The previous card comes back along the path it left by. */
@@ -1277,7 +1296,9 @@
         <div class="done">
           {#if st.scanning}<span class="loading"></span><span>{t('写真を読み込んでいます…')}</span>
           {:else}{@html svg('heart', 40)}<span>{t('今は評価する画像がありません')}</span>
-            {#if !st.remote && !IOS}<button class="btn add-folder" onclick={() => ((addingFolder = true), (sheet = true))}>{@html svg('folderPlus', 18)}{t('写真フォルダを追加')}</button>{/if}
+            {#if !st.remote && !IOS}<button class="btn add-folder" onclick={() => ((addingFolder = true), (sheet = true))}>{@html svg('folderPlus', 18)}{t('写真フォルダを追加')}</button>
+              <button class="btn add-folder" disabled={reload.busy} onclick={reloadFolders}>{@html svg('refresh', 18)}{reload.busy ? t('写真を読み込んでいます…') : t('フォルダを再読み込み')}</button>
+              {#if reload.text}<span class="found">{reload.text}</span>{/if}{/if}
           {/if}
         </div>
       {/if}
@@ -1378,7 +1399,9 @@
       <div class="done">
         {#if st.scanning}<span class="loading"></span><span>{t('写真を読み込んでいます…')}</span>
         {:else}{@html svg('heart', 40)}<span>{t('今は評価する画像がありません')}</span>
-          {#if !st.remote && !IOS}<button class="btn add-folder" onclick={() => ((addingFolder = true), (sheet = true))}>{@html svg('folderPlus', 18)}{t('写真フォルダを追加')}</button>{/if}
+          {#if !st.remote && !IOS}<button class="btn add-folder" onclick={() => ((addingFolder = true), (sheet = true))}>{@html svg('folderPlus', 18)}{t('写真フォルダを追加')}</button>
+              <button class="btn add-folder" disabled={reload.busy} onclick={reloadFolders}>{@html svg('refresh', 18)}{reload.busy ? t('写真を読み込んでいます…') : t('フォルダを再読み込み')}</button>
+              {#if reload.text}<span class="found">{reload.text}</span>{/if}{/if}
         {/if}
       </div>
     {/if}
@@ -2316,6 +2339,9 @@
     justify-items: center;
     gap: 10px;
     color: var(--muted);
+  }
+  .found {
+    font-size: 13px;
   }
   .add-folder {
     margin-top: 6px;

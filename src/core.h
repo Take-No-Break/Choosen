@@ -38,7 +38,11 @@ int effectiveHoldMs();
 
 void coreInit();       // load index cache + journal, compute scores
 void coreDailyBackup();  // copies the journal again when the date changed since the last copy
-void coreStartScan();  // (re)scan the root folder in the background
+// (Re)reads the photo folders in the background; a scan that is still running stops and this one
+// starts over. Returns the number of this scan (0 = no photo folder); /api/state "scansDone"
+// reaches it when the scan, or a later one, has finished.
+// Each finished scan keeps its own result in /api/state "scans", oldest first (the last few).
+int coreStartScan();
 // selftest only: f runs while a rating is being written to the journal (nullptr: nothing)
 void coreDebugJournalHook(void (*f)());
 void coreSaveIndex();
@@ -78,16 +82,20 @@ void coreSetLoosePages(bool on);
 // preview before saving).
 int coreHiddenBy(const std::string& rootPath, int maxDepth);
 std::string apiFolders(int64_t sinceMs = 0);  // sinceMs: compare ranks with this moment (0 = session start)
+bool exportRankingBackup(std::string& out);
+int importRankingBackup(const std::string& input);
 std::string apiStats(int days);
 // filter: "" normal schedule; "fresh" unrated only; "liked" / "super" / "passed" = re-swipe cards
 // of that class (least recently rated first).
 std::string apiNext(const std::string& scope, const std::string& exclude, const std::string& recent, int n,
                     const std::string& filter = "");
+// Gallery reads accept hidden: exact artist folder keys separated by |, /* for the first root.
 // filter: all, liked, super, passed, unrated, rated, archived. seed reshuffles sort=random.
 std::string apiItems(const std::string& filter, const std::string& scope, const std::string& sort, int offset,
-                     int limit, uint64_t seed = 0);
+                     int limit, uint64_t seed = 0, const std::string& hidden = "");
 // One card per artist-level folder with a cover image, counting the cards that match `filter`.
-std::string apiFolderCards(const std::string& filter, const std::string& scope, const std::string& sort);
+std::string apiFolderCards(const std::string& filter, const std::string& scope, const std::string& sort,
+                           const std::string& hidden = "");
 // action: L like, S super like, D pass, K hold, A archive (never shown again), R restore.
 // fpHex is required: ratings always name the file by fingerprint so a stale id can never hit
 // another photo. cid makes retries idempotent; replaceCid names the rating a correction replaces.
@@ -104,7 +112,7 @@ std::string apiResetRatings(const std::string& scope, bool dryRun, int& status);
 // The sub gallery (サブギャラリー): pictures the owner liked while the gallery played as a story.
 // Kept by fingerprint in data\picks.tsv ("<fp>\t<ms>" lines); the pictures are never copied.
 // apiPicks: {"items":[cards]} newest first, pictures that are present only.
-std::string apiPicks();
+std::string apiPicks(const std::string& hidden = "");
 // add (or remove) one picture by its fingerprint; adding one that is there already does nothing.
 std::string apiPick(const std::string& fpHex, bool add, int& status);
 void coreForgetPicksForTest();  // the self-test reads picks.tsv again
@@ -157,6 +165,7 @@ void coreScanSync();
 bool coreDebugItem(const std::string& rel, DebugItem& out);
 bool coreDebugFolder(const std::string& path, DebugFolder& out);
 uint64_t coreDebugTick();
+void coreDebugLateScan(int gen);  // a scan thread that gets its turn only now
 int coreDebugHashed();  // files the last scan had to fingerprint
 int coreDebugCopies();  // files known to be copies of an image
 // Places one file the way an export does (never overwriting: "name (2).ext" when the name is taken).

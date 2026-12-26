@@ -5,6 +5,7 @@
 #include "platform.h"
 
 #include <algorithm>
+#include <deque>
 #include <atomic>
 #include <climits>
 #include <cmath>
@@ -157,7 +158,14 @@ extern uint64_t sessionSeed;
 extern std::string rootName;
 extern std::atomic<uint64_t> version;
 extern std::atomic<bool> scanning;
-extern std::atomic<int> scanGen, scanFound, scanHashed, scanToHash, scanDupes, scanSplit;
+extern std::atomic<int> scanGen, scanFound, scanHashed, scanToHash, scanDupes, scanSplit, scanAdded, scansDone;
+struct ScanResult {
+  int scan = 0, added = 0, fresh = 0;  // its number; pictures found for the first time; unrated cards after it
+  std::string error;
+};
+extern std::deque<ScanResult> scanResults;  // the last finished scans, oldest first
+int freshCards();                           // unrated cards (call with mu held)
+extern std::mutex scanStatusMu;  // scanGen and scanning change together under it (after mu)
 extern std::vector<Copy> copies;
 extern std::vector<int> rootDeepest;  // deepest folder level that holds images, per photo folder
 extern std::string scanError;

@@ -124,6 +124,12 @@ std::string apiState() {
   o += ",\"found\":" + std::to_string(scanFound.load());
   o += ",\"hashed\":" + std::to_string(scanHashed.load());
   o += ",\"toHash\":" + std::to_string(scanToHash.load());
+  o += ",\"scansDone\":" + std::to_string(scansDone.load());
+  o += ",\"scans\":[";
+  for (const ScanResult& r : scanResults)
+    o += (&r == &scanResults.front() ? "" : ",") + ("{\"scan\":" + std::to_string(r.scan)) + ",\"added\":" +
+         std::to_string(r.added) + ",\"fresh\":" + std::to_string(r.fresh) + ",\"error\":" + jsonStr(r.error) + "}";
+  o += "]";
   o += ",\"dupes\":" + std::to_string(scanDupes.load());
   o += ",\"copies\":" + std::to_string(copies.size());
   o += std::string(",\"remoteAccess\":") + (g_cfg.remote ? "true" : "false");
@@ -229,10 +235,29 @@ std::string apiStats(int days) {
   return o;
 }
 
+// Intersect the gallery scope with exact artist keys before computing counts, covers or pages.
+// A root can have its own tile and separate child artists, so a subtree exclusion is incorrect.
+static void excludeArtists(std::vector<char>& mask, const std::vector<int>& artist, const std::string& hidden) {
+  if (hidden.empty()) return;
+  std::vector<char> blocked(folders.size(), 0);
+  for (const auto& key : split(hidden, '|')) {
+    if (key.empty()) continue;
+    auto f = folderByPath.find(key == "/*" ? "" : key);
+    if (f != folderByPath.end() && (size_t)f->second < blocked.size()) blocked[f->second] = 1;
+  }
+  for (size_t f = 0; f < mask.size(); ++f) {
+    const int a = artist[f];
+    if ((size_t)a >= blocked.size() || blocked[a]) mask[f] = 0;
+  }
+}
+
 std::string apiItems(const std::string& filter, const std::string& scope, const std::string& sort, int offset,
-                     int limit, uint64_t seed) {
+                     int limit, uint64_t seed, const std::string& hidden) {
   std::lock_guard<std::mutex> lk(mu);
   auto m = scopeMask(scope);
+  std::vector<int> artist;
+  if (sort == "folder" || !hidden.empty()) artist = artistFolders();
+  excludeArtists(m, artist, hidden);
   struct Card {
     int cover, lead;
     const std::vector<int>* pages;
@@ -244,7 +269,7 @@ std::string apiItems(const std::string& filter, const std::string& scope, const 
     for (auto& g : archived) cards.push_back({g[0], g[0], &g});
   } else {
     for (const Work& W : works) {
-      if (W.folder < 0 || !m[W.folder]) continue;
+      if ((size_t)W.folder >= m.size() || !m[W.folder]) continue;
       const int l = leadOf(W);
       if (cardMatches(filter, items[l])) cards.push_back({W.pages[0], l, W.shown()});
     }
@@ -253,7 +278,6 @@ std::string apiItems(const std::string& filter, const std::string& scope, const 
   // Every comparator ends on the cover id so pages of the same query never overlap or skip.
   if (sort == "folder") {
     // position of each artist folder in ranking order (ranked first, then by path), computed once
-    std::vector<int> artist = artistFolders();
     std::vector<int> order(folders.size());
     for (size_t f = 0; f < folders.size(); ++f) order[f] = (int)f;
     std::sort(order.begin(), order.end(), [](int a, int b) {
@@ -263,8 +287,13 @@ std::string apiItems(const std::string& filter, const std::string& scope, const 
     });
     std::vector<int> pos(folders.size());
     for (size_t k = 0; k < order.size(); ++k) pos[order[k]] = (int)k;
+    auto position = [&](int folder) {
+      if ((size_t)folder >= artist.size()) return INT_MAX;
+      int a = artist[folder];
+      return (size_t)a < pos.size() ? pos[a] : INT_MAX;
+    };
     std::sort(cards.begin(), cards.end(), [&](const Card& a, const Card& b) {
-      int pa = pos[artist[items[a.cover].folder]], pb = pos[artist[items[b.cover].folder]];
+      int pa = position(items[a.cover].folder), pb = position(items[b.cover].folder);
       if (pa != pb) return pa < pb;
       if (S(a).p != S(b).p) return S(a).p > S(b).p;
       return a.cover < b.cover;
@@ -309,10 +338,12 @@ std::string apiItems(const std::string& filter, const std::string& scope, const 
 }
 
 // The gallery's folder view: one tile per artist folder, with the best matching card as cover.
-std::string apiFolderCards(const std::string& filter, const std::string& scope, const std::string& sort) {
+std::string apiFolderCards(const std::string& filter, const std::string& scope, const std::string& sort,
+                           const std::string& hidden) {
   std::lock_guard<std::mutex> lk(mu);
   auto m = scopeMask(scope);
   std::vector<int> artist = artistFolders();
+  excludeArtists(m, artist, hidden);
   struct Acc {
     int count = 0, cover = -1;
     double bestP = -1;
@@ -320,7 +351,7 @@ std::string apiFolderCards(const std::string& filter, const std::string& scope, 
   };
   std::vector<Acc> acc(folders.size());
   for (const Work& W : works) {
-    if (W.folder < 0 || !m[W.folder]) continue;
+    if ((size_t)W.folder >= m.size() || !m[W.folder] || (size_t)artist[W.folder] >= acc.size()) continue;
     const Item& it = items[leadOf(W)];
     if (!cardMatches(filter, it)) continue;
     Acc& a = acc[artist[W.folder]];
@@ -659,16 +690,25 @@ bool savePicks() {
 
 }  // namespace
 
-std::string apiPicks() {
+std::string apiPicks(const std::string& hidden) {
   std::lock_guard<std::mutex> lk(mu);
   loadPicks();
+  std::vector<char> visible;
+  if (!hidden.empty()) {
+    visible.assign(folders.size(), 1);
+    excludeArtists(visible, artistFolders(), hidden);
+  }
   std::string o = "{\"items\":[";
   bool first = true;
   std::unordered_set<int> shown;  // works: two pages picked while ungrouped are one card once grouped
   for (auto p = picks.rbegin(); p != picks.rend(); ++p) {
     auto f = byFp.find(p->first);
-    if (f == byFp.end() || !items[f->second].present) continue;  // moved or deleted: kept, not shown
-    const int w = items[f->second].work;
+    if (f == byFp.end() || (size_t)f->second >= items.size()) continue;
+    const Item& item = items[f->second];
+    if (!item.present) continue;  // moved or deleted: kept, not shown
+    if (!hidden.empty() && ((size_t)item.folder >= visible.size() || !visible[item.folder])) continue;
+    const int w = item.work;
+    if (w >= 0 && (size_t)w >= works.size()) continue;
     if (w >= 0 && !shown.insert(w).second) continue;
     if (!first) o += ',';
     first = false;
