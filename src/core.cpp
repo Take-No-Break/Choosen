@@ -191,6 +191,7 @@ static void coreInitLocked() {
   int64_t t0 = nowMs();
   sessionSeed = mix64((uint64_t)t0 ^ ((uint64_t)platProcessId() << 32));
   rootName = rootNameOf(g_cfg.root);
+  finishRankingImport();
   dropTornTail();
   loadIndex();
   loadJournal();

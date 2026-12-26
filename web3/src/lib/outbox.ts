@@ -5,13 +5,18 @@
 export interface Rating {
   id: number;
   fp: string;
-  a: string; // L like, S super like, D pass, A archive
+  a: string; // L like, S super like, D pass, A into a 保存フォルダ, R out of it, X takes `replace` back,
+  // M one more of what it is
   cid: string;
   replace: string; // the cid of the rating this one corrects, or ""
+  exact?: boolean; // only as a correction: if `replace` is gone, nothing is given
+  box?: number; // A: which 保存フォルダ (kept here, so a choice survives a closed page)
 }
 
 export interface Saved {
-  item?: { p: number };
+  saved?: boolean; // false: refused for good (error says why); it is not sent again
+  error?: string;
+  item?: { p: number; box?: number };
   chain?: { name: string; depth: number; before: number; after: number; rank?: number; rankBefore?: number; artist?: boolean }[];
 }
 

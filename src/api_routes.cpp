@@ -72,7 +72,11 @@ bool apiRoute(const ApiCall& q, int& status, std::string& body) {
   }
   if (p == "/api/items") {
     body = apiItems(q.param("filter", "liked"), q.param("scope"), q.param("sort", "score"), q.paramInt("offset", 0),
-                    q.paramInt("limit", 120), std::strtoull(q.param("seed", "0").c_str(), nullptr, 10), q.param("hidden"));
+                    q.paramInt("limit", 120), std::strtoull(q.param("seed", "0").c_str(), nullptr, 10), q.param("hidden"), q.paramInt("box", -1));
+    return true;
+  }
+  if (p == "/api/boxes") {  // GET: the 保存フォルダ; POST ?op=add|rename|delete
+    body = post ? apiBoxOp(q.param("op"), q.paramInt("id", -1), q.param("name"), status) : apiBoxes();
     return true;
   }
   if (p == "/api/folderCards") {
@@ -84,7 +88,7 @@ bool apiRoute(const ApiCall& q, int& status, std::string& body) {
     return true;
   }
   if (p == "/api/revoke" && post) {
-    body = apiRevoke(q.param("cid"), status);
+    body = apiRevoke(q.param("cid"), status, q.param("fp"));
     return true;
   }
   if (p == "/api/reset") {  // GET: how many; POST: reset (the page asks the owner first)
@@ -94,7 +98,7 @@ bool apiRoute(const ApiCall& q, int& status, std::string& body) {
   if (p == "/api/rate" && post) {
     std::string a = q.param("a");
     body = apiRate(q.paramInt("id", -1), q.param("fp"), a.size() == 1 ? a[0] : '?', q.param("cid"), q.param("replace"),
-                   status);
+                   status, q.paramInt("box", -1), q.param("exact") == "1");
     return true;
   }
   if (p == "/api/config" && post) {

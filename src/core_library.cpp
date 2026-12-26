@@ -800,7 +800,8 @@ std::vector<int> artistFolders() {
 }
 
 // Archived images are not part of any work, so the archive view groups them itself (by Pixiv
-// work when grouping is on) to show and restore a whole work as one card.
+// work when grouping is on) to show and restore a whole work as one card. Pages that lie in
+// different 保存フォルダ are a card in each.
 std::vector<std::vector<int>> archivedGroups(const std::vector<char>& inScope) {
   std::vector<std::vector<int>> groups;
   std::unordered_map<std::string, size_t> byKey;
@@ -811,12 +812,13 @@ std::vector<std::vector<int>> archivedGroups(const std::vector<char>& inScope) {
     int page = 0;
     if (g_cfg.groupWorks && workPage(baseName(it.rel), key, page)) {
       it.page = page;
-      auto f = byKey.find(std::to_string(it.folder) + "|" + key);
+      key = std::to_string(it.folder) + "|" + std::to_string(boxIdOf(it)) + "|" + key;
+      auto f = byKey.find(key);
       if (f != byKey.end()) {
         groups[f->second].push_back(i);
         continue;
       }
-      byKey[std::to_string(it.folder) + "|" + key] = groups.size();
+      byKey[key] = groups.size();
     }
     groups.push_back({i});
   }
@@ -826,6 +828,14 @@ std::vector<std::vector<int>> archivedGroups(const std::vector<char>& inScope) {
       return pageNameLess(items[a].rel, items[b].rel);
     });
   return groups;
+}
+
+// The pages archived together with this one, in one folder (itself alone if it is not archived).
+std::vector<int> archivedWith(int i) {
+  if (items[i].archived)
+    for (auto& g : archivedGroups(std::vector<char>(folders.size(), 1)))
+      if (std::find(g.begin(), g.end(), i) != g.end()) return g;
+  return {i};
 }
 
 }  // namespace core

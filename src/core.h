@@ -84,26 +84,36 @@ int coreHiddenBy(const std::string& rootPath, int maxDepth);
 std::string apiFolders(int64_t sinceMs = 0);  // sinceMs: compare ranks with this moment (0 = session start)
 bool exportRankingBackup(std::string& out);
 int importRankingBackup(const std::string& input);
+void finishRankingImport();  // at the start, before the journal is read
 std::string apiStats(int days);
 // filter: "" normal schedule; "fresh" unrated only; "liked" / "super" / "passed" = re-swipe cards
 // of that class (least recently rated first).
 std::string apiNext(const std::string& scope, const std::string& exclude, const std::string& recent, int n,
                     const std::string& filter = "");
 // Gallery reads accept hidden: exact artist folder keys separated by |, /* for the first root.
-// filter: all, liked, super, passed, unrated, rated, archived. seed reshuffles sort=random.
+// filter: all, liked, super, passed, unrated, rated, archived (box: one 保存フォルダ, -1 = all). seed reshuffles sort=random.
 std::string apiItems(const std::string& filter, const std::string& scope, const std::string& sort, int offset,
-                     int limit, uint64_t seed = 0, const std::string& hidden = "");
+                     int limit, uint64_t seed = 0, const std::string& hidden = "", int box = -1);
 // One card per artist-level folder with a cover image, counting the cards that match `filter`.
 std::string apiFolderCards(const std::string& filter, const std::string& scope, const std::string& sort,
                            const std::string& hidden = "");
-// action: L like, S super like, D pass, K hold, A archive (never shown again), R restore.
+// action: L like, S super like, D pass, K hold, A archive (never shown again), R restore, M one more
+// of what the card is (a star for a star, else a like).
 // fpHex is required: ratings always name the file by fingerprint so a stale id can never hit
 // another photo. cid makes retries idempotent; replaceCid names the rating a correction replaces.
 std::string apiRate(int id, const std::string& fpHex, char action, const std::string& cid,
-                    const std::string& replaceCid, int& status);
+                    const std::string& replaceCid, int& status, int box = -1, bool exact = false);
+// box: for A, else the last used. exact: a correction of a rating that is gone changes nothing
+// ({"saved":false,"error":"gone"}); otherwise it is given as a new rating.
 // Withdraws one rating (the page's cancel): its events are revoked as a correction revokes them,
 // and nothing takes their place. An unknown or already withdrawn cid is answered with 0 (a retry).
-std::string apiRevoke(const std::string& cid, int& status);
+// cid: a rating's id, or "tick-<n>-<fp>" (one from before ids, as apiHistory names it).
+std::string apiRevoke(const std::string& cid, int& status, const std::string& fpHex = "");
+// 保存フォルダ: the owner's folders for archived pictures, inside the app (no file is moved).
+std::string apiBoxes();  // {"last":id,"boxes":[{"id":0,"name":"","n":12},...]}
+// op: add (name), rename (id, name), delete (id; its pictures go to box 0). Answers
+// {"ok":true,"id":..}. A picture is moved by archiving it again (apiRate A with box).
+std::string apiBoxOp(const std::string& op, int id, std::string name, int& status);
 // Folder reset, started by the owner: every like, super like, pass and hold of the images in
 // `scope` (scope tokens as for /api/next; never empty) is revoked, so they are unrated again;
 // archived images stay archived. Written as revocations, so older versions read it the same way.

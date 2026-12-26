@@ -5,7 +5,149 @@ namespace core {
 
 namespace {
 thread_local bool loosePages = false;  // see coreSetLoosePages
+
+// 保存フォルダ: an archived picture lies in one of the owner's own folders inside the app; its file
+// stays where it is. Which one is part of its archiving in the journal (box=<id> into=<name>), so it
+// is as safe as a rating and goes along in a ranking backup. data\\boxes.tsv holds the folders
+// themselves: "box <id> <name>", and "gone <id>" for deleted ones. Ids are random, so folders of two
+// devices never mix. Box 0 is always there (its name is empty until renamed: the page calls it
+// アーカイブ); archives from before boxes and those of deleted folders lie in it.
+struct Boxes {
+  std::vector<std::pair<int, std::string>> list{{0, ""}};
+  std::unordered_set<int> gone;
+};
+Boxes boxes;
+int lastBox = 0;  // the one saved to last
+bool boxesLoaded = false;
+
+std::wstring boxesPath() { return g_dataDir + L"\\boxes.tsv"; }
+
+std::pair<int, std::string>* findBox(Boxes& all, int id) {
+  for (auto& b : all.list)
+    if (b.first == id) return &b;
+  return nullptr;
+}
+
+void readBoxes(const std::string& text, Boxes& into) {
+  for (auto& line : split(text, '\n')) {
+    auto f = split(line, '\t');
+    if (f.size() < 2) continue;
+    const int id = atoi(f[1].c_str());
+    if (f[0] == "gone") into.gone.insert(id);
+    else if (f[0] == "box" && f.size() > 2 && id >= 0) {
+      if (auto* b = findBox(into, id)) b->second = f[2];
+      else into.list.push_back({id, f[2]});
+    }
+  }
+}
+
+void loadBoxes() {
+  if (boxesLoaded) return;
+  boxesLoaded = true;
+  std::string text;
+  if (readFileBytes(boxesPath(), text)) readBoxes(text, boxes);
+}
+
+std::string boxesText(const Boxes& all) {
+  std::string out;
+  for (const auto& [id, name] : all.list)
+    if (id || !name.empty()) out += "box\t" + std::to_string(id) + "\t" + name + "\n";
+  for (int id : all.gone) out += "gone\t" + std::to_string(id) + "\n";
+  return out;
+}
+
+bool saveBoxes(const Boxes& all) {
+  if (writeFileAtomic(boxesPath(), boxesText(all))) return true;
+  logLine("ERROR: could not write boxes.tsv");
+  return false;
+}
 }  // namespace
+
+int boxIdOf(const Item& it) {
+  loadBoxes();
+  return findBox(boxes, it.box) ? it.box : 0;
+}
+
+void boxSeen(int id, const std::string& name) {
+  loadBoxes();
+  // a folder this device does not know (a restored backup): it comes back with the name it had
+  if (id > 0 && !name.empty() && !boxes.gone.count(id) && !findBox(boxes, id)) boxes.list.push_back({id, name});
+  lastBox = findBox(boxes, id) ? id : 0;
+}
+
+// The key that says of how many journal lines a request is made (one alone needs none).
+static std::string ofKey(size_t n) { return n > 1 ? "\tof=" + std::to_string(n) : std::string(); }
+
+static std::string targetKey(const CidRef& t) {
+  return "\ttarget=" + std::to_string(t.tick) + (t.ms ? "\tat=" + std::to_string(t.ms) : "");
+}
+
+std::string boxesText() {
+  loadBoxes();
+  return boxesText(boxes);
+}
+
+bool boxesReplace(const std::string& text) {
+  Boxes next;
+  readBoxes(text, next);
+  if (!saveBoxes(next)) return false;
+  boxes = std::move(next);
+  boxesLoaded = true;
+  return true;
+}
+
+// The events of a rating from before ids, named "tick-<n>-<fp>-<ms>" (older pages: without the end;
+// then it must be the only one with that tick on its picture):
+// that one and its copies on the other pages of its work. Which pages those were is read from the
+// journal's own lines (same moment and verdict, same folder and work then), so neither regrouping
+// nor moving a file changes the answer. Empty: withdrawn already, or unknown.
+std::vector<CidRef> legacyRating(const std::string& ref, const std::string& fpHex) {
+  char* rest = nullptr;
+  const uint64_t t = std::strtoull(ref.c_str() + 5, &rest, 10);
+  const auto part = split(*rest == '-' ? std::string(rest + 1) : fpHex, '-');
+  const std::string self = part[0], when = part.size() > 1 ? part[1] : std::string(), tick = std::to_string(t);
+  std::string s;
+  if (self.size() != 16 || !readFileBytes(journalPath(), s)) return {};
+  struct Line {
+    std::string ms, fp, act, work;
+  };
+  std::vector<Line> lines;
+  for (size_t a = 0; a < s.size();) {
+    size_t b = s.find('\n', a);
+    if (b == std::string::npos) b = s.size();
+    if (s.compare(a, tick.size() + 1, tick + "\t") == 0) {
+      std::string line = s.substr(a, b - a);
+      if (!line.empty() && line.back() == '\r') line.pop_back();
+      const auto f = split(line, '\t');
+      if (f.size() > 3 && (f[3] == "L" || f[3] == "S" || f[3] == "D" || f[3] == "A")) {
+        const std::string path = f.size() > 4 ? f[4] : std::string();
+        const size_t cutAt = path.find_last_of("\\/") + 1;  // 0 when there is none
+        std::string key;
+        int page = 0;
+        const bool pages = workPage(path.substr(cutAt), key, page);
+        lines.push_back({f[1], f[2], f[3], pages ? path.substr(0, cutAt) + "|" + key : "=" + f[2]});
+      }
+    }
+    a = b + 1;
+  }
+  std::vector<CidRef> out;
+  auto mine = [&](const Line& l) { return toLower(l.fp) == toLower(self) && (when.empty() || l.ms == when); };
+  auto me = std::find_if(lines.begin(), lines.end(), mine);
+  if (me == lines.end()) return out;
+  if (std::any_of(me + 1, lines.end(), [&](const Line& l) { return mine(l) && l.ms != me->ms; })) return out;
+  const int64_t ms = std::strtoll(me->ms.c_str(), nullptr, 10);
+  for (const Line& l : lines) {
+    if (l.ms != me->ms || l.act != me->act || l.work != me->work) continue;
+    auto f = byFp.find(parseHex64(l.fp));
+    if (f == byFp.end()) continue;
+    for (const Event& e : items[f->second].ev)
+      if (e.tick == t && e.ms == ms && e.a == l.act[0]) {
+        out.push_back({items[f->second].fp, t, ms});
+        break;
+      }
+  }
+  return out;
+}
 
 // JSON for one card. `i` is the image shown; its rating state comes from `stateOf` (the work's
 // lead page); `pagesOf` >= 0 adds the work's page list for flipping through it.
@@ -42,7 +184,7 @@ std::string itemJson(int i, const char* kind, int stateOf, const std::vector<int
     o += "]";
     if (own) o += ",\"perPage\":true,\"at\":" + std::to_string(at);
   }
-  if (it.archived) o += ",\"archived\":true";
+  if (it.archived) o += ",\"archived\":true,\"box\":" + std::to_string(boxIdOf(shown));
   o += std::string(",\"rated\":") + (it.rated ? "true" : "false");
   o += ",\"p\":" + fmtNum(it.p, 0);
   o += ",\"n\":" + std::to_string(it.nRatings);
@@ -76,7 +218,7 @@ int resolveItem(int id, const std::string& fpHex) {
 }
 
 bool validCid(const std::string& c) {
-  if (c.size() > 48) return false;
+  if (c.size() > 64) return false;
   for (char ch : c)
     if (!((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || ch == '-' || ch == '_'))
       return false;
@@ -252,7 +394,7 @@ static void excludeArtists(std::vector<char>& mask, const std::vector<int>& arti
 }
 
 std::string apiItems(const std::string& filter, const std::string& scope, const std::string& sort, int offset,
-                     int limit, uint64_t seed, const std::string& hidden) {
+                     int limit, uint64_t seed, const std::string& hidden, int box) {
   std::lock_guard<std::mutex> lk(mu);
   auto m = scopeMask(scope);
   std::vector<int> artist;
@@ -266,6 +408,10 @@ std::string apiItems(const std::string& filter, const std::string& scope, const 
   std::vector<std::vector<int>> archived;
   if (filter == "archived") {
     archived = archivedGroups(m);
+    if (box >= 0)
+      archived.erase(std::remove_if(archived.begin(), archived.end(),
+                                    [&](const std::vector<int>& g) { return boxIdOf(items[g[0]]) != box; }),
+                     archived.end());
     for (auto& g : archived) cards.push_back({g[0], g[0], &g});
   } else {
     for (const Work& W : works) {
@@ -390,10 +536,10 @@ std::string apiFolderCards(const std::string& filter, const std::string& scope, 
 // acknowledged rating is always on disk; the slow flush (data lives on an HDD) runs outside `mu`
 // so choosing the next card never waits for it.
 std::string apiRate(int id, const std::string& fpHex, char a, const std::string& cid, const std::string& replaceCid,
-                    int& status) {
+                    int& status, int box, bool exact) {
   std::lock_guard<std::mutex> one(rateMu);  // see core_internal.h
   std::unique_lock<std::mutex> lk(mu);
-  if ((a != 'L' && a != 'S' && a != 'D' && a != 'K' && a != 'A' && a != 'R') || fpHex.size() != 16 ||
+  if ((a != 'L' && a != 'S' && a != 'D' && a != 'K' && a != 'A' && a != 'R' && a != 'M') || fpHex.size() != 16 ||
       !validCid(cid) || !validCid(replaceCid)) {
     status = 400;
     return "{\"error\":\"bad request\"}";
@@ -403,6 +549,9 @@ std::string apiRate(int id, const std::string& fpHex, char a, const std::string&
     status = 404;
     return "{\"error\":\"unknown image\"}";
   }
+  loadBoxes();
+  if (a == 'A' && box >= 0 && !findBox(boxes, box))  // chosen, but deleted meanwhile: nothing changes
+    return "{\"saved\":false,\"error\":\"box\"}";
   if (!cid.empty() && cidMap.count(cid)) {  // a retry of a rating that was already stored
     return "{\"saved\":true,\"duplicate\":true,\"tick\":" + std::to_string(cidMap[cid].front().tick) +
            ",\"item\":" + cardJson(idx) + ",\"chain\":[]}";
@@ -417,17 +566,15 @@ std::string apiRate(int id, const std::string& fpHex, char a, const std::string&
       if (!c.empty()) pendingCids.erase(c);
     }
   } unpend{cid};
+  if (a == 'M') {  // one more of what it is now, decided here, behind every earlier request
+    const int w = items[idx].work;
+    a = items[w >= 0 ? leadOf(works[w]) : idx].last == 'S' ? 'S' : 'L';
+  }
   // One swipe rates the whole card: every page of the work gets the same event.
   std::vector<uint64_t> fps;
-  if (a == 'R') {  // restore the whole archived work (archived pages belong to no card)
-    std::string key, k2;
-    int page = 0;
-    const bool pix = g_cfg.groupWorks && workPage(baseName(items[idx].rel), key, page);
-    for (const Item& it : items)
-      if (it.archived && it.present && it.folder == items[idx].folder &&
-          (pix ? workPage(baseName(it.rel), k2, page) && k2 == key : &it == &items[idx]))
-        fps.push_back(it.fp);
-    if (fps.empty()) fps.push_back(items[idx].fp);
+  const bool moved = a == 'A' && items[idx].archived;  // into another 保存フォルダ
+  if (a == 'R' || moved) {  // the whole archived work (archived pages belong to no card)
+    for (int p : archivedWith(idx)) fps.push_back(items[p].fp);
   } else if (items[idx].work >= 0) {
     for (int p : works[items[idx].work].pages) fps.push_back(items[p].fp);
   } else {
@@ -446,20 +593,16 @@ std::string apiRate(int id, const std::string& fpHex, char a, const std::string&
         const uint64_t now = f == byFp.end() ? kNoTick : currentTick(items[f->second], ref.tick);
         if (now != kNoTick) targets.push_back({ref.fp, now});
       }
-    } else if (replaceCid == "latest" || replaceCid.rfind("tick-", 0) == 0) {
-      // "latest": the card's newest rating at the moment this request is applied (the gallery's full
-      // view corrects that one; requests arrive in order, so quick corrections replace one another,
-      // and a change made on another device is taken into account). "tick-<n>": a rating from before
-      // ids, named by its tick (apiHistory's "ref"). Either way only this card's own.
+    } else if (replaceCid.rfind("tick-", 0) == 0) {
+      targets = legacyRating(replaceCid, hex64(items[idx].fp));
+    } else if (replaceCid == "latest") {
+      // the card's newest rating at the moment this request is applied (requests arrive in order, so
+      // quick corrections replace one another)
       uint64_t t = 0;
-      if (replaceCid == "latest") {
-        for (const Event& e : items[idx].ev)
+      for (uint64_t fp : fps)  // any page may carry it (rated while ungrouped)
+        for (const Event& e : items[byFp[fp]].ev)
           if (e.a == 'L' || e.a == 'S' || e.a == 'D' || e.a == 'A') t = std::max(t, e.tick + 1);
-        if (t) t--;  // none: nothing to replace (tick 0 never matches a rating below)
-        else t = UINT64_MAX;
-      } else {
-        t = std::strtoull(replaceCid.c_str() + 5, nullptr, 10);
-      }
+      t = t ? t - 1 : UINT64_MAX;  // none: nothing to replace
       for (uint64_t fp : fps)
         for (const Event& e : items[byFp[fp]].ev)
           if (e.tick == t && (e.a == 'L' || e.a == 'S' || e.a == 'D' || e.a == 'A')) {
@@ -468,21 +611,45 @@ std::string apiRate(int id, const std::string& fpHex, char a, const std::string&
           }
     }
   }
+  if (!targets.empty() && replaceCid != "latest" && !moved && a != 'R') {
+    // a named rating keeps its extent: only the pictures it was given to, however they are grouped now
+    fps.clear();
+    for (const CidRef& t : targets)
+      if (std::find(fps.begin(), fps.end(), t.fp) == fps.end() && byFp.count(t.fp)) fps.push_back(t.fp);
+  }
+  if (moved)  // the new place replaces the old one, in one write
+    for (uint64_t fp : fps) {
+      const auto& ev = items[byFp[fp]].ev;
+      auto e = std::find_if(ev.rbegin(), ev.rend(), [](const Event& x) { return x.a == 'A'; });
+      const uint64_t t = e == ev.rend() ? kNoTick : e->tick;
+      if (t != kNoTick && std::none_of(targets.begin(), targets.end(), [&](const CidRef& r) { return r.fp == fp && r.tick == t; }))
+        targets.push_back({fp, t});
+    }
+  int into = 0;
+  std::string where;
+  if (a == 'A') {
+    loadBoxes();
+    into = box >= 0 ? box : findBox(boxes, lastBox) ? lastBox : 0;
+    if (into) where = "\tbox=" + std::to_string(into) + "\tinto=" + findBox(boxes, into)->second;
+  }
   for (const CidRef& t : targets)
     if (std::find(fps.begin(), fps.end(), t.fp) == fps.end() && byFp.count(t.fp)) fps.push_back(t.fp);
+  if (exact && !replaceCid.empty() && targets.empty())  // taken back meanwhile (another window)
+    return "{\"saved\":false,\"error\":\"gone\"}";
   const uint64_t evTick = tick++;
   const int64_t ms = nowMs();
+  const std::string of = ofKey(targets.size() + fps.size());
   std::string lines;
   for (const CidRef& t : targets) {
     auto f = byFp.find(t.fp);
     std::string abs = f == byFp.end() ? std::string() : absPathOf(items[f->second]);
     lines += std::to_string(evTick) + "\t" + std::to_string(ms) + "\t" + hex64(t.fp) + "\tX\t" + abs +
-             "\ttarget=" + std::to_string(t.tick) + "\n";
+             targetKey(t) + of + "\n";
   }
   for (uint64_t fp : fps) {
     std::string abs = absPathOf(items[byFp[fp]]);
     lines += std::to_string(evTick) + "\t" + std::to_string(ms) + "\t" + hex64(fp) + "\t" + a + "\t" + abs +
-             (cid.empty() ? "" : "\tcid=" + cid) + "\n";
+             (cid.empty() ? "" : "\tcid=" + cid) + where + of + "\n";
   }
 
   std::unique_lock<std::mutex> jl(jmu);  // keeps journal order == tick order
@@ -514,7 +681,7 @@ std::string apiRate(int id, const std::string& fpHex, char a, const std::string&
     if (f == byFp.end()) continue;
     Item& it = items[f->second];
     for (size_t k = it.ev.size(); k-- > 0;)
-      if (it.ev[k].tick == t.tick) {
+      if (t.is(it.ev[k])) {
         visibility |= it.ev[k].a == 'A' || it.ev[k].a == 'R';
         it.ev.erase(it.ev.begin() + (ptrdiff_t)k);
         replacedBy[{t.fp, t.tick}] = evTick;  // the new rating below is on this picture too
@@ -525,13 +692,14 @@ std::string apiRate(int id, const std::string& fpHex, char a, const std::string&
   }
   for (uint64_t fp : fps) {
     Item& it = items[byFp[fp]];
-    Event ev{evTick, ms, a};
+    Event ev{evTick, ms, a, into};
     it.ev.insert(std::upper_bound(it.ev.begin(), it.ev.end(), ev,
                                   [](const Event& x, const Event& y) { return x.tick < y.tick; }),
                  ev);
     if (!cid.empty()) cidMap[cid].push_back({fp, evTick});
     computeItem(it);
   }
+  if (a == 'A') lastBox = into;
   if (!replaced && a != 'R') sessionSwipes++;
   if (visibility)
     rebuildFolders();
@@ -569,7 +737,7 @@ bool revokeEvents(std::unique_lock<std::mutex>& lk, const std::vector<CidRef>& t
     auto f = byFp.find(t.fp);
     std::string abs = f == byFp.end() ? std::string() : absPathOf(items[f->second]);
     lines += std::to_string(evTick) + "\t" + std::to_string(ms) + "\t" + hex64(t.fp) + "\tX\t" + abs +
-             "\ttarget=" + std::to_string(t.tick) + "\n";
+             targetKey(t) + ofKey(targets.size()) + "\n";
   }
   std::unique_lock<std::mutex> jl(jmu);  // keeps journal order == tick order
   lk.unlock();
@@ -586,7 +754,7 @@ bool revokeEvents(std::unique_lock<std::mutex>& lk, const std::vector<CidRef>& t
     if (f == byFp.end()) continue;
     Item& it = items[f->second];
     for (size_t k = it.ev.size(); k-- > 0;)
-      if (it.ev[k].tick == t.tick) {
+      if (t.is(it.ev[k])) {
         visibility |= it.ev[k].a == 'A' || it.ev[k].a == 'R';
         it.ev.erase(it.ev.begin() + (ptrdiff_t)k);
         break;
@@ -604,12 +772,21 @@ bool revokeEvents(std::unique_lock<std::mutex>& lk, const std::vector<CidRef>& t
 
 }  // namespace
 
-std::string apiRevoke(const std::string& cid, int& status) {
+std::string apiRevoke(const std::string& cid, int& status, const std::string& fpHex) {
   std::lock_guard<std::mutex> one(rateMu);  // see core_internal.h
   std::unique_lock<std::mutex> lk(mu);
   if (cid.empty() || !validCid(cid)) {
     status = 400;
     return "{\"error\":\"bad request\"}";
+  }
+  if (cid.rfind("tick-", 0) == 0) {  // a rating from before ids, named as apiHistory does
+    const std::vector<CidRef> old = legacyRating(cid, fpHex);
+    if (old.empty()) return "{\"revoked\":0}";
+    if (!revokeEvents(lk, old)) {
+      status = 500;
+      return "{\"error\":\"could not save\"}";
+    }
+    return "{\"revoked\":" + std::to_string(old.size()) + "}";
   }
   auto r = cidMap.find(cid);
   if (r == cidMap.end()) return "{\"revoked\":0}";
@@ -745,20 +922,82 @@ std::string apiPick(const std::string& fpHex, bool add, int& status) {
   return "{\"ok\":true,\"count\":" + std::to_string(picks.size()) + "}";
 }
 
+std::string apiBoxes() {
+  std::lock_guard<std::mutex> lk(mu);
+  loadBoxes();
+  std::unordered_map<int, int> n;
+  for (auto& g : archivedGroups(std::vector<char>(folders.size(), 1))) n[boxIdOf(items[g[0]])]++;
+  std::string o = "{\"last\":" + std::to_string(findBox(boxes, lastBox) ? lastBox : 0) + ",\"boxes\":[";
+  for (const auto& [id, name] : boxes.list)
+    o += (id ? "," : "") + ("{\"id\":" + std::to_string(id)) + ",\"name\":" + jsonStr(name) + ",\"n\":" + std::to_string(n[id]) + "}";
+  return o + "]}";
+}
+
+std::string apiBoxOp(const std::string& op, int id, std::string name, int& status) {
+  std::lock_guard<std::mutex> lk(mu);
+  loadBoxes();
+  auto bad = [&](const char* why) {
+    status = 400;
+    return std::string("{\"ok\":false,\"error\":\"") + why + "\"}";
+  };
+  for (char& c : name)
+    if ((unsigned char)c < 0x20) c = ' ';
+  while (!name.empty() && name.back() == ' ') name.pop_back();
+  name.erase(0, std::min(name.find_first_not_of(' '), name.size()));
+  Boxes next = boxes;  // changed here, used only once it is on the disk
+  auto* b = findBox(next, id);
+  if (op == "add" || op == "rename") {
+    if (name.empty() || name.size() > 180) return bad("name");
+    for (const auto& x : next.list)
+      if (toLower(x.second) == toLower(name) && (op == "add" || x.first != id)) {
+        if (op == "rename") return bad("exists");
+        return "{\"ok\":true,\"id\":" + std::to_string(x.first) + "}";  // the one there is
+      }
+    if (op == "add") {
+      for (uint64_t k = (uint64_t)nowMs();; ++k) {
+        id = (int)(mix64(k ^ sessionSeed) & 0x3fffffff);
+        if (id && !findBox(next, id) && !next.gone.count(id)) break;
+      }
+      next.list.push_back({id, name});
+    } else if (b) {
+      b->second = name;
+    } else {
+      return bad("box");
+    }
+  } else if (op == "delete") {  // its pictures stay archived, in box 0
+    if (!b || id == 0) return bad("box");
+    std::erase_if(next.list, [&](const auto& x) { return x.first == id; });
+    next.gone.insert(id);
+  } else {
+    return bad("op");
+  }
+  if (!saveBoxes(next)) {
+    status = 500;
+    return "{\"ok\":false,\"error\":\"save\"}";
+  }
+  boxes = std::move(next);
+  version++;
+  return "{\"ok\":true,\"id\":" + std::to_string(id) + "}";
+}
+
 void coreForgetPicksForTest() {
   std::lock_guard<std::mutex> lk(mu);
+  boxes = Boxes();
+  lastBox = 0, boxesLoaded = false;
   picks.clear();
   picksLoaded = false;
 }
 
 // One picture's ratings in order (withdrawn ones are gone already), each with the points it had
 // right after it, replayed as computeItem does, and how to name it for a correction (/api/rate's
-// replace): the id of the rating it came from, or "tick-<n>" for one from before ids.
+// replace): the id of the rating it came from, or "tick-<n>-<fp>-<ms>" for one from before ids (fp: the page whose history it is in).
 // {"events":[{"a":"L","ms":..,"p":67,"ref":".."},...]}
 std::string apiHistory(int id, const std::string& fpHex) {
   std::lock_guard<std::mutex> lk(mu);
-  const int idx = resolveItem(id, fpHex);
+  int idx = resolveItem(id, fpHex);
   if (idx < 0) return "{\"events\":[]}";
+  // a work rated as one: the page that speaks for it (rated while ungrouped, it may not be the cover)
+  if (g_cfg.groupWorks && items[idx].work >= 0) idx = leadOf(works[items[idx].work]);
   const Item& it = items[idx];
   std::unordered_map<uint64_t, const std::string*> cidOfTick;
   for (const auto& [c, refs] : cidMap)
@@ -779,7 +1018,7 @@ std::string apiHistory(int id, const std::string& fpHex) {
     }
     o += std::string(first ? "" : ",") + "{\"a\":\"" + e.a + "\",\"ms\":" + std::to_string(e.ms) + ",\"p\":" + fmtNum(p, 0);
     auto c = cidOfTick.find(e.tick);
-    o += ",\"ref\":" + jsonStr(c != cidOfTick.end() ? *c->second : "tick-" + std::to_string(e.tick));
+    o += ",\"ref\":" + jsonStr(c != cidOfTick.end() ? *c->second : "tick-" + std::to_string(e.tick) + "-" + hex64(it.fp) + "-" + std::to_string(e.ms));
     o += "}";
     first = false;
   }

@@ -34,6 +34,86 @@ export const EN: Dict = {
   "現在の評価履歴をバックアップの内容で置き換えます。元の履歴は自動で退避します。続けますか？": "Replace current ratings with this backup? Your current history will be saved automatically.",
   "ランキングを復元しました": "Rankings restored",
   "ランキングを復元できませんでした": "Could not restore rankings",
+  'なぜ作ったか':
+    'Why it exists',
+  '気に入った絵を集めたり、画像生成をしたりするうちに、増えすぎて選べなくなりました。1枚ずつ直感で「好き」を決めていけば、本当にいいものだけが残る。そう思って作ったのが Choosen です。':
+    'I love collecting pictures and generating new ones, until there were too many to choose from. Decide on them one by one, by gut feeling, and only the really good ones remain. That is why I made Choosen.',
+  'できること':
+    'What it does',
+  'スワイプで評価：好評・見送り・超好評':
+    'Rate by swiping: like, pass, super like',
+  '好きな写真とフォルダのランキング':
+    'A ranking of your favorite pictures and folders',
+  'お気に入りを流してながめるギャラリー':
+    'A gallery that plays your favorites',
+  'プライバシー':
+    'Privacy',
+  '公式ページ（ソースコード）':
+    'Official page (source code)',
+  '最新版をダウンロード':
+    'Download the newest version',
+  '感想・不具合を送る':
+    'Send feedback or report a problem',
+  'フォルダに保存':
+    'Save to folder',
+  'フォルダに保存§action':
+    'Save to folder',
+  'フォルダに保存した画像':
+    'Saved to a folder',
+  '「{0}」に保存しました':
+    'Saved to “{0}”',
+  'フォルダから出しました':
+    'Taken out of the folder',
+  '変更§box':
+    'Change',
+  'どのフォルダに保存しますか':
+    'Which folder?',
+  '保存フォルダ':
+    'Saved folders',
+  'アプリの中だけのフォルダです。写真のファイルは動かしません。':
+    'These folders exist only in the app. No file is moved.',
+  'ギャラリーに戻る':
+    'Back to the gallery',
+  '名前を変える':
+    'Rename',
+  '保存':
+    'Save',
+  'フォルダを削除（写真は「{0}」に移ります）':
+    'Delete the folder (its pictures go to “{0}”)',
+  '削除する':
+    'Delete',
+  '新しいフォルダの名前':
+    'Name of a new folder',
+  '作る':
+    'Create',
+  'フォルダから出す':
+    'Take out of the folder',
+  'そのフォルダはもうありません。もう一度選んでください':
+    'That folder no longer exists. Please choose again',
+  'その名前は使えません':
+    'That name cannot be used',
+  'この評価を消す':
+    'Remove this rating',
+  '「猫」「旅行」など、自分で作るフォルダに保存':
+    'Save to your own folders, such as “Cats” or “Travel”',
+  '集める':
+    'Collect',
+  'ダウンロードした絵、生成した画像、撮った写真。フォルダを選ぶだけで読み込みます。':
+    'Downloaded art, generated images, your own photos: just choose the folder.',
+  '選別する':
+    'Select',
+  '1枚ずつスワイプして、いい画像とそうでない画像に分けます。キーボードやマウスでも素早く進められます。':
+    'Swipe one by one to separate the good ones from the rest. Keyboard and mouse make it fast.',
+  'フォルダに分ける':
+    'Sort into folders',
+  '評価ごとのフォルダ分け、いい画像だけのコピー、「猫」のように自分で作るフォルダへの保存ができます。':
+    'Sort by rating, copy only the good ones, or save to folders you make yourself, such as “Cats”.',
+  '楽しむ':
+    'Enjoy',
+  '好きな画像とフォルダのランキングを見たり、お気に入りを流してながめたりできます。':
+    'See the ranking of your favorite images and folders, or let your favorites play.',
+  'ソースコードを公開しています。だれでも自由に使い、改良できます（MIT ライセンス）。公式の配布元は、この GitHub だけです。':
+    'The source code is public. Anyone may use and improve it freely (MIT License). This GitHub page is the only official source.',
   'About this app': 'About this app',
   'Version {0}': 'Version {0}',
   '10 枚に 1 枚': '1 in 10',
@@ -81,11 +161,11 @@ export const EN: Dict = {
   ],
   '{0} 枚を移動しました': ['Moved {0} picture', 'Moved {0} pictures'],
   '{0} 枚を移動しました（{1} 枚はできませんでした）': ['Moved {0} picture ({1} failed)', 'Moved {0} pictures ({1} failed)'],
-  '{0} 枚（{1} 件の評価）が未評価に戻り、ランキングから外れます。アーカイブはそのままです。': [
+  '{0} 枚（{1} 件の評価）が未評価に戻り、ランキングから外れます。フォルダに保存した写真はそのままです。': [
     '{0} picture becomes unrated and leaves the ranking (rating records: {1}). Archived pictures stay as they are.',
     '{0} pictures become unrated and leave the ranking (rating records: {1}). Archived pictures stay as they are.',
   ],
-  '{0} 枚（{1} 件の評価）が未評価に戻り、ランキングから外れます。アーカイブはそのままです。元に戻せません。': [
+  '{0} 枚（{1} 件の評価）が未評価に戻り、ランキングから外れます。フォルダに保存した写真はそのままです。元に戻せません。': [
     '{0} picture becomes unrated and leaves the ranking (rating records: {1}). Archived pictures stay as they are. This cannot be undone.',
     '{0} pictures become unrated and leave the ranking (rating records: {1}). Archived pictures stay as they are. This cannot be undone.',
   ],
@@ -246,7 +326,7 @@ export const EN: Dict = {
     'All phones removed',
   '解除できませんでした':
     'Could not remove the phones',
-  '選んだ評価の画像を、保存先の中に作る日付つきのフォルダへまとめてコピーします。アーカイブと見送りは移動もできます。評価は残ります。':
+  '選んだ評価の画像を、保存先の中に作る日付つきのフォルダへまとめてコピーします。フォルダに保存した画像と見送りは移動もできます。評価は残ります。':
     'Copies all pictures with the chosen rating into a dated folder inside the destination. Archived and passed pictures can also be moved. Ratings are kept.',
   'すべての評価を1つのファイルに保存します（写真は含みません）。インポートすると、今の評価がそのファイルの内容に置き換わります。PC の入れ替えや、消えたときの復元に使います。':
     'Saves all ratings in one file (no pictures). Importing replaces the current ratings with the ones in the file. Use it when changing PCs or to restore lost ratings.',
@@ -363,7 +443,6 @@ export const EN: Dict = {
   '好評§action': 'Like',
   '超好評§action': 'Super like',
   '見送り§action': 'Pass',
-  'アーカイブ§action': 'Archive',
   '次の画像へ進む': 'Next picture',
   'フリックの開始 / 終了（Esc でも）': 'Start / stop flick (or Esc)',
   '次のページ': 'Next page',

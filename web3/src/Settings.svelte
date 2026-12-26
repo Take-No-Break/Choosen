@@ -6,7 +6,7 @@
   import { keyLegend, pageKeys } from './lib/keys';
   import { mouseLegend, mouseMap, type MouseInput } from './lib/mouse';
   import { outbox } from "./lib/ratings";
-  import { getJ, postJ, androidRankingFile, ANDROID, IOS, openIosSettings, openPc, lastPc, iconColor, setIconColor, type State } from './lib/api';
+  import { getJ, postJ, androidRankingFile, ANDROID, IOS, PHONE_APP, openIosSettings, openPc, lastPc, iconColor, setIconColor, type State } from './lib/api';
   import { type Intensity } from './lib/burst';
   import { fx, setFx } from './lib/fx.svelte';
   import { prefs, setLayout, toggleAutoNext, setButtonStyle, type ButtonStyle } from './lib/prefs.svelte';
@@ -135,7 +135,7 @@
     likeHold: t('好評§action'),
     super: t('超好評§action'),
     pass: t('見送り§action'),
-    archive: t('アーカイブ§action'),
+    archive: t('フォルダに保存§action'),
     back: t('前の画像に戻る'),
     fwd: t('次の画像へ進む'),
     grab: t('つかんで投げる'),
@@ -253,7 +253,7 @@
 
   // ---- export (書き出し)
   const KINDS: [string, string][] = [
-    ['archived', t('アーカイブ')],
+    ['archived', t('フォルダに保存した画像')],
     ['passed', t('見送り')],
     ['liked', t('好評と超好評')],
     ['likeOnly', t('好評')],
@@ -296,6 +296,14 @@
     const r = openPc(pcAddr, pcCode.replace(/\D/g, ''));
     pcMsg = r === 'ok' ? '' : t('アドレスを確かめてください（例: 192.168.1.20:47801）');
   }
+
+  // About this app. The Android app opens these in the browser (MainActivity: only this address).
+  const REPO = 'https://github.com/Take-No-Break/Choosen';
+  const LINKS: [string, string][] = [
+    [REPO, t('公式ページ（ソースコード）')],
+    [REPO + '/releases/latest', t('最新版をダウンロード')],
+    [REPO + '/issues', t('感想・不具合を送る')],
+  ];
 
   async function quit() {
     if (confirm(t('Choosen を終了します'))) await postJ('/api/quit').catch(() => {});
@@ -500,7 +508,7 @@
 
       <div class="group">
         <div class="item head"><span class="label">{t('エクスポート')}</span></div>
-        <p class="how help">{t('選んだ評価の画像を、保存先の中に作る日付つきのフォルダへまとめてコピーします。アーカイブと見送りは移動もできます。評価は残ります。')}</p>
+        <p class="how help">{t('選んだ評価の画像を、保存先の中に作る日付つきのフォルダへまとめてコピーします。フォルダに保存した画像と見送りは移動もできます。評価は残ります。')}</p>
         <div class="item">
           <select bind:value={what} onchange={() => !canMove && (move = false)}>
             {#each KINDS as [k, label] (k)}<option value={k}>{label}</option>{/each}
@@ -544,14 +552,38 @@
       </div>
     {/if}
     {#if !st.remote && !IOS && !ANDROID}
-      <button class="btn quiet" onclick={quit}>{t('Choosen を終了')}</button>
+      <button class="btn quiet" style="margin-bottom: 14px" onclick={quit}>{t('Choosen を終了')}</button>
     {/if}
     <div class="group about">
       <div class="item head"><span class="label">{t('About this app')}</span></div>
       <div class="item col">
         <p class="brand"><b>Choosen</b><span class="num">{t('Version {0}', __APP_VERSION__)}</span></p>
-        <p class="muted">{t('写真をスワイプで評価して、好きな一枚とフォルダのランキングを作るアプリです。')}</p>
+        <p>{t('写真をスワイプで評価して、好きな一枚とフォルダのランキングを作るアプリです。')}</p>
+        <h4>{t('なぜ作ったか')}</h4>
+        <p class="muted">{t('気に入った絵を集めたり、画像生成をしたりするうちに、増えすぎて選べなくなりました。1枚ずつ直感で「好き」を決めていけば、本当にいいものだけが残る。そう思って作ったのが Choosen です。')}</p>
+        <h4>{t('できること')}</h4>
+        {#if PHONE_APP}
+          <ul class="muted">
+            <li>{t('スワイプで評価：好評・見送り・超好評')}</li>
+            <li>{t('好きな写真とフォルダのランキング')}</li>
+            <li>{t('「猫」「旅行」など、自分で作るフォルダに保存')}</li>
+            <li>{t('お気に入りを流してながめるギャラリー')}</li>
+          </ul>
+        {:else}
+          <ol class="muted steps">
+            <li><b>{t('集める')}</b>{t('ダウンロードした絵、生成した画像、撮った写真。フォルダを選ぶだけで読み込みます。')}</li>
+            <li><b>{t('選別する')}</b>{t('1枚ずつスワイプして、いい画像とそうでない画像に分けます。キーボードやマウスでも素早く進められます。')}</li>
+            <li><b>{t('フォルダに分ける')}</b>{t('評価ごとのフォルダ分け、いい画像だけのコピー、「猫」のように自分で作るフォルダへの保存ができます。')}</li>
+            <li><b>{t('楽しむ')}</b>{t('好きな画像とフォルダのランキングを見たり、お気に入りを流してながめたりできます。')}</li>
+          </ol>
+        {/if}
+        <h4>{t('プライバシー')}</h4>
         <p class="muted">{t('写真と評価はこの端末（とつないだ自分の PC）の中だけにあり、どこにも送られません。写真フォルダの中身は変更しません（エクスポートの移動を除く）。')}</p>
+        <h4>GitHub</h4>
+        <p class="muted">{t('ソースコードを公開しています。だれでも自由に使い、改良できます（MIT ライセンス）。公式の配布元は、この GitHub だけです。')}</p>
+        {#each LINKS as [href, label] (href)}
+          <a class="link" {href} target="_blank" rel="noopener noreferrer">{label}<span>›</span></a>
+        {/each}
       </div>
     </div>
   </div>
@@ -640,6 +672,40 @@
     margin: 0;
     font-size: 13px;
     line-height: 1.6;
+  }
+  .about h4 {
+    margin: 10px 0 0;
+    font-size: 13px;
+  }
+  .about ul,
+  .about ol {
+    margin: 0;
+    padding-left: 18px;
+    font-size: 13px;
+    line-height: 1.7;
+  }
+  .about .link {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    min-height: 42px;
+    padding: 0 14px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    color: var(--accent-ink);
+    font-size: 13.5px;
+    font-weight: 600;
+    text-decoration: none;
+  }
+  .about .link:hover {
+    background: var(--surface-2);
+  }
+  .about .steps li {
+    margin-bottom: 6px;
+  }
+  .about .steps b {
+    display: block;
+    color: var(--text);
   }
   .brand {
     display: flex;

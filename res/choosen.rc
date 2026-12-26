@@ -14,8 +14,8 @@
 113 RCDATA "..\\web3\\dist\\app.css"
 
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION 0,21,0,0
- PRODUCTVERSION 0,21,0,0
+ FILEVERSION 0,22,0,0
+ PRODUCTVERSION 0,22,0,0
  FILEOS VOS_NT_WINDOWS32
  FILETYPE VFT_APP
 BEGIN
@@ -23,10 +23,13 @@ BEGIN
   BEGIN
     BLOCK "041104B0"
     BEGIN
+      VALUE "CompanyName", "Take-No-Break"
+      VALUE "LegalCopyright", "Copyright (c) 2026 Choosen contributors. MIT License."
+      VALUE "Comments", "https://github.com/Take-No-Break/Choosen"
       VALUE "FileDescription", "Choosen - swipe to rank photos"
       VALUE "ProductName", "Choosen"
-      VALUE "FileVersion", "0.21.0"
-      VALUE "ProductVersion", "0.21.0"
+      VALUE "FileVersion", "0.22.0"
+      VALUE "ProductVersion", "0.22.0"
       VALUE "OriginalFilename", "Choosen.exe"
     END
   END

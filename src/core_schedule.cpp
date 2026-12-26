@@ -23,6 +23,7 @@ void computeItem(Item& it) {
   it.rated = false;
   it.hold = false;
   it.archived = false;
+  it.box = 0;
   it.S = 1;
   it.due = 0;
   it.lastRateTick = 0;
@@ -37,6 +38,7 @@ void computeItem(Item& it) {
   for (const Event& e : it.ev) {
     if (e.a == 'A' || e.a == 'R') {  // archive / restore: visibility only, the rating is kept
       it.archived = e.a == 'A';
+      it.box = e.box;
       continue;
     }
     it.touched = true;

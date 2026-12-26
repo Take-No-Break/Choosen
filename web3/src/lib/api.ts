@@ -10,6 +10,8 @@ export interface Card {
   rated: boolean;
   p: number; // points
   n: number; // how often rated
+  archived?: boolean; // in a 保存フォルダ (box: which one)
+  box?: number;
   last: string; // latest rating letter (L, S, D) or ""
   nL?: number; // how many likes it had (absent: none)
   nS?: number; // how many super likes

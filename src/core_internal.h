@@ -39,7 +39,8 @@ const double kWilsonZ = 1.645;     // folder score = 90% lower bound of the righ
 struct Event {
   uint64_t tick;
   int64_t ms;
-  char a;  // L like, S super like, D pass (left), K skip (hold)
+  char a;  // L like, S super like, D pass (left), K skip (hold), A archive, R restore
+  int box = 0;  // A: the 保存フォルダ
 };
 
 struct Item {
@@ -55,6 +56,7 @@ struct Item {
   // derived
   bool touched = false, rated = false, hold = false;
   bool archived = false;  // "never show again": out of every card list, ranking and count
+  int box = 0;            // archived: its 保存フォルダ as rated (boxIdOf: 0 when that one is deleted)
   double S = 1, p = 0;  // p: points (see kPtsLike)
   uint64_t due = 0, lastRateTick = 0;
   int nRatings = 0, nLike = 0, nSuper = 0;
@@ -102,6 +104,8 @@ struct Policy {
 struct CidRef {
   uint64_t fp;
   uint64_t tick;
+  int64_t ms = 0;  // not 0: exactly the event of that time (very old ratings can share a tick)
+  bool is(const Event& e) const { return e.tick == tick && (!ms || e.ms == ms); }
 };
 
 struct Found {
@@ -239,6 +243,11 @@ std::string rootNameOf(const std::string& root);
 bool cardMatches(const std::string& filter, const Item& it);
 std::vector<int> artistFolders();
 std::vector<std::vector<int>> archivedGroups(const std::vector<char>& inScope);
+std::vector<int> archivedWith(int i);  // the pages archived together with this one
+int boxIdOf(const Item& it);
+std::string boxesText();  // the list of folders, as boxes.tsv keeps it (mu held)
+bool boxesReplace(const std::string& text);  // false: not saved, nothing changed
+void boxSeen(int id, const std::string& name);  // an A line of the journal, in order
 int resolveItem(int id, const std::string& fpHex);
 bool validCid(const std::string& c);
 

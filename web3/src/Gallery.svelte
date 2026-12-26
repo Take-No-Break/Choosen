@@ -7,6 +7,7 @@
   // スライド shows them sideways by hand (Story.svelte). The round button at the bottom left shows
   // the pictures in their own shapes (rows of one height; shapes beyond 9:16 or 16:9 are cut a
   // little), also kept per device.
+  import { boxName, openBoxes } from './lib/boxes.svelte';
   import { visibility } from './lib/visibility.svelte';
   import { rankingFolderKey } from './lib/rankingPrefs';
   import { flushSync, untrack } from 'svelte';
@@ -47,7 +48,6 @@
     ['passed', t('見送り')],
     ['unrated', t('未評価')],
     ['all', t('すべて')],
-    ['archived', t('アーカイブ')],
   ];
 
   const SORTS: [string, string][] = [
@@ -249,6 +249,7 @@
   // to fill the width exactly; the last row keeps the plain height (a picture not measured yet
   // counts as a square, and only rows from it on move when it is)
   let filter = $state('liked');
+  let box = $state(-1); // filter 'archived': which 保存フォルダ is open
   let sort = $state('score');
   let seed = $state(Math.floor(Math.random() * 1e9));
   let range: string[] = $state.raw([]);
@@ -360,6 +361,7 @@
         offset: p * PAGE,
         limit: PAGE,
         scope: scope ? scope.path : range.join('|'),
+        ...(filter === 'archived' ? { box } : {}),
       });
       if (my !== req) return;
       const next = items.slice(0, r.total);
@@ -411,6 +413,14 @@
     });
   });
 
+  /** The 保存フォルダ: the list, then one of them as the gallery (-1: back to it). */
+  function showBoxes() {
+    menu = null;
+    openBoxes(filter === 'archived' ? box : -1, (id) => {
+      box = id;
+      choose(id < 0 ? 'liked' : 'archived');
+    });
+  }
   function choose(f: string) {
     filter = f;
     scope = null;
@@ -595,6 +605,11 @@
           {/if}
         </div>
       {/if}
+      {#if !scope}
+        <button class="chip icon boxes" class:on={filter === 'archived'} title={t('保存フォルダ')} onclick={showBoxes}>
+          {@html svg('archive', 17)}{#if filter === 'archived'}<span class="lbl">{boxName(box)}</span>{/if}
+        </button>
+      {/if}
       <span class="count num">{folderView ? folders.length : total}</span>
       <div class="tools">
         {#if !scope}
@@ -606,7 +621,7 @@
         <button class="tool kind like" class:on={heartOn} title={t('好評')} onclick={() => toggleKind(true)}>{@html svg('heart', 18)}</button>
         <button class="tool kind super" class:on={starOn} title={t('超好評')} onclick={() => toggleKind(false)}>{@html svg('star', 18)}</button>
         <button class="tool" title={t('スライド（横にめくる）')} disabled={folderView || !total} onclick={() => (playing = 'browse')}>{@html svg('slides', 18)}</button>
-        <button class="tool" title={t('プレイ')} disabled={filter === 'archived'} onclick={() => (playing = 'play')}>{@html svg('play', 18)}</button>
+        <button class="tool" title={t('プレイ')} onclick={() => (playing = 'play')}>{@html svg('play', 18)}</button>
         {#if menu === 'sort'}
           <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
           <div class="scrim" onclick={() => (menu = null)}></div>
@@ -707,7 +722,7 @@
     <div class="ask" onclick={(e) => e.stopPropagation()}>
       <b>{t('「{0}」の評価をリセット', scope.name)}</b>
       {#if resetAsk.images}
-        <p>{t('{0} 枚（{1} 件の評価）が未評価に戻り、ランキングから外れます。アーカイブはそのままです。元に戻せません。', resetAsk.images, resetAsk.ratings)}</p>
+        <p>{t('{0} 枚（{1} 件の評価）が未評価に戻り、ランキングから外れます。フォルダに保存した写真はそのままです。元に戻せません。', resetAsk.images, resetAsk.ratings)}</p>
         <div class="row">
           <button class="btn" onclick={() => (resetAsk = null)}>{t('やめる')}</button>
           <button class="btn danger" disabled={resetBusy} onclick={doReset}>{t('リセット')}</button>
@@ -724,6 +739,7 @@
   <Story
     {hidden}
     {filter}
+    {box}
     scope={scope ? scope.path : range.join('|')}
     browse={playing === 'browse'}
     {sort}
@@ -818,6 +834,9 @@
     gap: 5px;
     padding: 6px 12px;
   }
+  .chip.boxes {
+    min-width: 42px;
+  }
   .chip .lbl {
     max-width: 120px;
     white-space: nowrap;
@@ -836,7 +855,7 @@
     .lead {
       flex: 0 1 auto;
     }
-    .lead ~ .count {
+    .lead ~ .boxes {
       margin-left: auto;
     }
     .lead ~ .tools {

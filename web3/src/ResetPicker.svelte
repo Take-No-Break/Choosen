@@ -47,7 +47,7 @@
       <div class="ask">
         <b>{t('「{0}」のランキングデータを初期化しますか？', ask.entry.row.name)}</b>
         {#if ask.images}
-          <p>{t('{0} 枚（{1} 件の評価）が未評価に戻り、ランキングから外れます。アーカイブはそのままです。', ask.images, ask.ratings)}</p>
+          <p>{t('{0} 枚（{1} 件の評価）が未評価に戻り、ランキングから外れます。フォルダに保存した写真はそのままです。', ask.images, ask.ratings)}</p>
           <p class="warn">{t('消したデータは取り戻せません。')}</p>
           <div class="row">
             <button class="btn" onclick={() => (ask = null)}>{t('いいえ')}</button>

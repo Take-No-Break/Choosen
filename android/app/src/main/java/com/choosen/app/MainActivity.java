@@ -501,6 +501,20 @@ public class MainActivity extends Activity {
   }
 
   final class Client extends WebViewClient {
+    /** The links in "About this app" open in the browser; the page itself never leaves the app. */
+    @Override
+    public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest r) {
+      Uri u = r.getUrl();
+      if (!"https".equals(u.getScheme()) || !"github.com".equals(u.getHost()) || u.getPath() == null
+          || !u.getPath().startsWith("/Take-No-Break/Choosen")) return false;
+      try {
+        startActivity(new Intent(Intent.ACTION_VIEW, u));
+      } catch (android.content.ActivityNotFoundException e) {
+        // no browser: nothing to open it with
+      }
+      return true;
+    }
+
     @Override
     public void onPageStarted(WebView view, String url, Bitmap favicon) {
       ownPage = url != null && url.startsWith("https://" + HOST + "/");

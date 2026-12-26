@@ -19,6 +19,7 @@
   import ScopePicker from './ScopePicker.svelte';
   import FolderSheet from './FolderSheet.svelte';
   import { reload, reloadFolders } from './lib/reload.svelte';
+  import { boxes, saveToBox } from './lib/boxes.svelte';
   import { photoFolders, readOff, scopeOfOn } from './lib/folders';
   import { fx, setFx } from './lib/fx.svelte';
   import { prefs, toggleInfo } from './lib/prefs.svelte';
@@ -61,7 +62,7 @@
 
   const VERDICT_OF: Record<string, Verdict> = { L: 'like', S: 'super', D: 'pass', A: 'archive' };
   const ICON_OF: Record<Verdict, 'heart' | 'star' | 'x' | 'archive'> = { like: 'heart', super: 'star', pass: 'x', archive: 'archive' };
-  const LABEL: Record<Verdict, string> = { like: t('好評'), super: t('超好評'), pass: t('見送り'), archive: t('アーカイブ') };
+  const LABEL: Record<Verdict, string> = { like: t('好評'), super: t('超好評'), pass: t('見送り'), archive: t('フォルダに保存') };
   const VERDICTS: Verdict[] = ['like', 'pass', 'super', 'archive'];
 
   // raw state: these arrays are replaced, never mutated, and per-frame code must not go through proxies
@@ -659,7 +660,8 @@
       history = [...history.slice(-399), { card, verdict: v, cid }];
       if (remaining !== null) remaining = Math.max(0, remaining - 1);
     }
-    outbox.push({ id: card.id, fp: card.fp, a: LETTER[v], cid, replace: replace?.cid ?? '' }).then((saved) => {
+    if (v === 'archive') void saveToBox(card.id, card.fp, cid, replace?.cid ?? '');
+    else outbox.push({ id: card.id, fp: card.fp, a: LETTER[v], cid, replace: replace?.cid ?? '' }).then((saved) => {
       if (saved?.item && last === info) last = { ...info, after: saved.item.p };
     });
     // after the push: the rating on its way keeps its card out of the answer (the last unrated
@@ -1012,6 +1014,7 @@
     pageHold.saw(e.code, e.shiftKey);
     if (!active) return;
     wake();
+    if (boxes.sheet) return;
     if (picking || targetMenu || sheet) {
       if (e.code === 'Escape') (picking = false), (targetMenu = false), (sheet = false);
       return;
@@ -1220,7 +1223,7 @@
 
 {#snippet pageBadge()}
   <!-- a work of several pages: which page is on screen; a tap (or click) turns to the next one -->
-  <button class="pg num" title={t('次のページ（Shift / タップ）')} onclick={() => flip(1)}>{@html svg('layers', 13)}{page + 1} / {pages?.length}</button>
+  <button class="pg num" title={t('次のページ（Shift / タップ）')} onclick={() => flip(1)}>{@html svg('layers', 14)}<span class="frac"><b>{page + 1}</b><b>{pages?.length}</b></span></button>
 {/snippet}
 
 <svelte:window onkeydown={onKeyDown} onkeyup={onKeyUp} onblur={() => pageHold.release()} />
@@ -1616,6 +1619,19 @@
     background: color-mix(in srgb, var(--super) 45%, rgba(0, 0, 0, 0.35));
   }
   /* a work's page badge: which page is on screen; it turns to the next one */
+  /* which page of how many, as a fraction */
+  .frac {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: stretch;
+    text-align: center;
+    font-size: 14px;
+    line-height: 1.2;
+  }
+  .frac b:first-child {
+    padding: 0 4px;
+    border-bottom: 1.5px solid currentColor;
+  }
   .pg {
     position: absolute;
     top: 12px;

@@ -4,8 +4,8 @@
   // colours around its edges, into which its own edge fades; ← → keys or a swipe sideways to the
   // neighbours, a swipe up or down (or Esc, ✕) to close. A touch shows the buttons and, beside 秒数,
   // the picture's rating history with its points; a few quiet seconds hide them again. Tapping the
-  // history changes the picture's latest rating (未評価: gives it one); a double tap on the picture
-  // adds a like each time, so its points go up. Pictures next to it are decoded ahead. bare (a picture opened from スライド or play): only the picture, a tap
+  // history changes that rating or takes it back (未評価: gives it one); a double tap on the picture
+  // adds one more of what it is (a star stays a star, anything else gets a like), so its points go up. Pictures next to it are decoded ahead. bare (a picture opened from スライド or play): only the picture, a tap
   // closes it.
   // Slideshow: ▶ or Space; the next picture comes a set time after the current one has loaded, with a
   // slow zoom (the glow zooms with it) and a cross-fade; the controls hide while the mouse rests, the
@@ -14,6 +14,7 @@
   import { getJ, imgUrl, thumbUrl, placeOf, type Card } from './lib/api';
   import { newCid } from './lib/outbox';
   import { outbox } from './lib/ratings';
+  import { boxes, openPutSheet, saveToBox } from './lib/boxes.svelte';
   import { feather } from './lib/feather';
   import { svg } from './ui/icons';
   import { pairOf, pinchZoom, NO_ZOOM, Taps, type Pair, type Zoom } from './lib/gesture';
@@ -132,7 +133,8 @@
   let history = $state.raw<Rated[]>([]);
   let historyReady = $state(false); // the choices open only once the history is known
   let editing = $state(false);
-  let hearts = $state(0); // a double tap's heart (its key replays the pop)
+  let hearts = $state(0); // a double tap's heart or star (its key replays the pop)
+  let popStar = $state(false);
   let pending = $state(0); // this picture's ratings on their way (the outbox keeps and retries them)
   let historySeq = 0; // only the newest history answer counts
   function loadHistory(c: Card) {
@@ -168,18 +170,43 @@
   );
   /**
    * Rates the picture through the page's outbox: kept until saved, sent in order, retried. replace:
-   * in place of its newest rating ("latest": the core takes the newest one when it applies the
-   * request, so quick changes replace one another, also after leaving the picture or a change made
-   * on another device).
+   * in place of the rating that was tapped; M: one more of what the picture is.
    */
-  function rate(a: 'L' | 'S' | 'D' | 'A', replace: boolean) {
+  function rate(a: 'L' | 'S' | 'D' | 'M', replace: boolean) {
     const c = subject;
     if (!c || (replace && !historyReady)) return;
-    // the newest one: named "latest" (the core picks it as it applies the request, so quick changes
-    // replace one another); an earlier one: by its own ref (its rating id, or tick-<n> for an old one)
-    const older = replace && chosen >= 0 && chosen < history.length - 1 ? history[chosen].ref : '';
+    // by its own ref (its rating id, or tick-<n>-<fp> for an old one), so it is always the one that
+    // was tapped, also in a work whose pages were rated apart
+    const ref = replace ? (history[chosen]?.ref ?? '') : '';
     if (replace) (historyReady = false), (editing = false); // until the history shows this correction
-    void outbox.push({ id: c.id, fp: c.fp, a, cid: newCid(), replace: !replace ? '' : older || 'latest' });
+    void outbox.push({ id: c.id, fp: c.fp, a, cid: newCid(), replace: ref, ...(ref ? { exact: true } : {}) });
+    if (a !== 'M') given = { fp: c.fp, a };
+  }
+  let given = { fp: '', a: '' }; // the last rating chosen here, until the history shows it
+  /** What the picture is now, for the sign of a double tap (the core decides which one it adds). */
+  function classNow(c: { fp: string; last?: string }): string {
+    const sent = outbox.pendingFor(c.fp).filter((r) => 'LSD'.includes(r.a)).at(-1);
+    if (sent) return sent.a;
+    if (historyReady) return history.filter((h) => h.a !== 'A').at(-1)?.a ?? '';
+    return given.fp === c.fp ? given.a : (c.last ?? '');
+  }
+  /** Takes the chosen rating back: it is gone, as if never given (the last one gone: 未評価). */
+  function takeBack() {
+    const c = subject;
+    const h = history[chosen];
+    if (!c || !h || !historyReady) return;
+    historyReady = false;
+    editing = false;
+    // by its own ref, never "latest": a request sent twice must not take a second rating back
+    void outbox.push({ id: c.id, fp: c.fp, a: 'X', cid: newCid(), replace: h.ref });
+  }
+  /** Into the folder used last; a picture that is in one already: choose another, or take it out. */
+  function keep() {
+    const c = subject;
+    if (!c) return;
+    editing = false;
+    if (card?.archived) openPutSheet({ id: c.id, fp: c.fp, box: card.box });
+    else void saveToBox(c.id, c.fp, newCid());
   }
   let chosen = $state(-1); // the history entry the choices change (-1: the newest, or none yet)
   /** A mouse wheel scrolls the history row sideways (its older entries), when it is longer than its room. */
@@ -201,13 +228,12 @@
     chosen = k;
     editing = true;
   }
-  const CHOICES: ['L' | 'S' | 'D' | 'A', string, string][] = [
+  const CHOICES: ['L' | 'S' | 'D', string, string][] = [
     ['L', 'heart', 'var(--like)'],
     ['S', 'star', 'var(--super)'],
     ['D', 'x', 'var(--pass)'],
-    ['A', 'archive', 'var(--archive, #8c919b)'],
   ];
-  const CHOICE_LABEL: Record<string, string> = { L: t('好評'), S: t('超好評'), D: t('見送り'), A: t('アーカイブ') };
+  const CHOICE_LABEL: Record<string, string> = { L: t('好評'), S: t('超好評'), D: t('見送り') };
   const SIGN: Record<string, [string, string]> = {
     L: ['heart', 'var(--like)'],
     S: ['star', 'var(--super)'],
@@ -226,6 +252,7 @@
   });
 
   function onKey(e: KeyboardEvent) {
+    if (boxes.sheet) return; // its own keys
     pageHold.saw(e.code, e.shiftKey);
     const plain = !e.ctrlKey && !e.altKey && !e.metaKey; // Alt+Shift, Win+Shift+S ... are not ours
     if (e.key === 'Escape' && editing) editing = false; // the choices first, then the view
@@ -346,8 +373,9 @@
     }
     if (tapped && !bare && zoom.s <= 1.01) {
       taps.reset(); // the next two taps are a double tap of their own
-      hearts++; // a double tap on the picture: one more like
-      rate('L', false);
+      popStar = !!subject && classNow(subject) === 'S';
+      hearts++;
+      rate('M', false);
       return;
     }
     const d = e.clientX - sx;
@@ -405,7 +433,7 @@
     </div>
     {#if pages}
       <!-- which page of the work is on screen; a tap (or click) turns to the next one -->
-      <button class="pg num" title={t('次のページ（Shift / タップ）')} onclick={() => flip(1)}>{@html svg('layers', 13)}{page + 1} / {pages.length}</button>
+      <button class="pg num" title={t('次のページ（Shift / タップ）')} onclick={() => flip(1)}>{@html svg('layers', 14)}<span class="frac"><b>{page + 1}</b><b>{pages.length}</b></span></button>
     {/if}
   {/if}
   <div class="edge-shade" aria-hidden="true"></div>
@@ -435,10 +463,12 @@
       {#each CHOICES as [a, icon, color] (a)}
         <button class="choice" style:color title={CHOICE_LABEL[a]} onclick={() => ((editing = false), rate(a, true))}>{@html svg(icon as 'heart', 22)}</button>
       {/each}
+      <button class="choice keep" title={t('フォルダに保存')} onclick={keep}>{@html svg('archive', 22)}</button>
+      {#if history[chosen]}<button class="choice back" onclick={takeBack}>{t('この評価を消す')}</button>{/if}
     </div>
   {/if}
   {#key hearts}
-    {#if hearts}<span class="heart-pop">{@html svg('heart', 96)}</span>{/if}
+    {#if hearts}<span class="heart-pop" class:star={popStar}>{@html svg(popStar ? 'star' : 'heart', 96)}</span>{/if}
   {/key}
   <span class="pos num">{index + 1} / {items.length}</span>
 </div>
@@ -544,9 +574,11 @@
     z-index: 2;
     display: inline-flex;
     align-items: center;
-    gap: 5px;
-    min-height: 34px;
-    padding: 4px 12px;
+    gap: 7px;
+    width: auto;
+    height: auto;
+    min-height: 46px;
+    padding: 4px 14px;
     border: none;
     border-radius: 999px;
     background: rgba(0, 0, 0, 0.45);
@@ -555,6 +587,19 @@
     font-weight: 700;
     cursor: pointer;
     transition: opacity 400ms;
+  }
+  /* which page of how many, as a fraction */
+  .frac {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: stretch;
+    text-align: center;
+    font-size: 14px;
+    line-height: 1.2;
+  }
+  .frac b:first-child {
+    padding: 0 4px;
+    border-bottom: 1.5px solid currentColor;
   }
   .viewer.idle .pg {
     opacity: 0;
@@ -719,8 +764,26 @@
     background: rgba(0, 0, 0, 0.55);
     animation: fade 140ms var(--ease-out);
   }
+  @media (max-width: 480px) {
+    .edit {
+      right: 14px;
+      gap: 5px;
+    }
+  }
   .edit .choice {
     position: static;
+  }
+  .edit .keep {
+    color: #d5d8de;
+  }
+  .edit .back {
+    width: auto;
+    padding: 0 16px;
+    border-radius: 999px;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    white-space: nowrap;
   }
   /* a double tap's like */
   .heart-pop {
@@ -732,6 +795,9 @@
     filter: drop-shadow(0 4px 18px rgba(0, 0, 0, 0.45));
     pointer-events: none;
     animation: heart 700ms var(--ease-out) both;
+  }
+  .heart-pop.star {
+    color: var(--super);
   }
   @keyframes heart {
     0% {

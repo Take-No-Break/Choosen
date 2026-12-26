@@ -543,6 +543,225 @@ int selftest() {
     setGroup(1);
   }
 
+  say("== saved folders (boxes) and taking one rating back");
+  {
+    setGroup(1);
+    int st = 200;
+    auto op = [&](const char* o, int id, const char* name) {
+      st = 200;
+      return apiBoxOp(o, id, name, st);
+    };
+    auto idIn = [](const std::string& r) { return atoi(r.c_str() + r.find("\"id\":") + 5); };
+    auto save = [&](const std::string& rel, const char* cid, int box) {
+      DebugItem d = item(rel);
+      int s = 200;
+      apiRate(d.id, d.fp, 'A', cid, "", s, box);
+      return s == 200;
+    };
+    auto in = [](int box) { return apiItems("archived", "", "name", 0, 50, 0, "", box); };
+    auto reopen = [] { coreForgetPicksForTest(); restart(); };
+    const std::string p0 = "P (5)/100_p0 - t.jpg", p1 = "P (5)/100_p1 - t.jpg", u = "P (5)/200_p0 - u.png", fp = item(p1).fp;
+    CHECK(has(apiBoxes(), "\"last\":0,\"boxes\":[{\"id\":0,\"name\":\"\",\"n\":0}]"), "one unnamed folder from the start");
+    const int cats = idIn(op("add", -1, "  cats\t"));
+    CHECK(cats > 0 && idIn(op("add", -1, "CATS")) == cats, "a folder is made once");
+    CHECK(has(op("add", -1, " "), "false") && st == 400, "a folder needs a name");
+    const int trips = idIn(op("add", -1, "trips"));
+    const int e0 = item(p1).events;
+    CHECK(save(p0, "bx1", -1) && has(in(0), "\"total\":1") && has(in(cats), "\"total\":0"), "saved: into the folder used last");
+    CHECK(save(p1, "bx2", cats) && has(in(cats), "\"total\":1") && has(in(0), "\"total\":0") && item(p1).events == e0 + 1,
+          "moved with all its pages, as one card and one archiving");
+    CHECK(save(u, "bx3", -1) && has(in(cats), "\"total\":2") && has(apiBoxes(), ("\"last\":" + std::to_string(cats)).c_str()), "the next one goes there too");
+    op("rename", cats, "big cats");
+    CHECK(has(op("rename", cats, "trips"), "exists") && st == 400, "two folders cannot share a name");
+    reopen();
+    CHECK(has(in(cats), "\"total\":2") && has(apiBoxes(), "\"name\":\"big cats\",\"n\":2") && has(apiBoxes(), "trips") &&
+              has(apiBoxes(), ("\"last\":" + std::to_string(cats)).c_str()), "folders, their pictures and the last one survive a restart");
+    // the list cannot be written: nothing changes, and trying again works
+    const std::wstring file = data + L"\\boxes.tsv";
+    std::string kept;
+    readFileBytes(file, kept);
+    DeleteFileW(file.c_str());
+    CreateDirectoryW(file.c_str(), nullptr);
+    CHECK(has(op("add", -1, "lost"), "false") && st == 500 && !has(apiBoxes(), "lost"), "a folder that cannot be saved is not made");
+    CHECK(save(u, "bx4", trips) && has(in(trips), "\"total\":1"), "but pictures are still saved");
+    RemoveDirectoryW(file.c_str());
+    reopen();  // boxes.tsv is lost: the journal knows the folders of its pictures
+    CHECK(has(in(trips), "\"total\":1") && has(in(cats), "\"total\":1") && has(apiBoxes(), "\"name\":\"trips\""), "a restored journal brings its folders");
+    writeFileAtomic(file, kept);
+    reopen();
+    // pages saved to different folders while ungrouped stay where they are
+    rate(p0, 'R', "bx5");
+    CHECK(!item(p0).archived && !item(p1).archived && item(p1).last == 'S', "taken out: back with its rating");
+    setGroup(0);
+    save(p0, "bx6", cats);
+    save(p1, "bx7", trips);
+    setGroup(1);
+    CHECK(has(in(cats), "100_p0") && !has(in(cats), "100_p1") && has(in(trips), "100_p1") && !has(in(trips), "100_p0"), "grouped again: a card in each folder");
+    rate(p0, 'R', "bx8");
+    CHECK(!item(p0).archived && item(p1).archived, "taking one out leaves the other");
+    op("delete", 0, "");
+    CHECK(st == 400, "the first folder stays");
+    op("delete", trips, "");
+    reopen();
+    CHECK(!has(apiBoxes(), "trips") && has(apiBoxes(), "\"last\":0") && has(in(0), "\"total\":2"), "a deleted folder's pictures are in the first one, also after a restart");
+    rate(p1, 'R', "bx9");
+    rate(u, 'R', "bx10");
+    // a crash in the middle of a move: all of it or nothing
+    const std::wstring jp = data + L"\\ratings.log";
+    std::string whole, torn;
+    save(p0, "bx20", cats);
+    readFileBytes(jp, whole);
+    save(p0, "bx21", 0);
+    readFileBytes(jp, torn);
+    size_t cutAt = torn.find("bx21");  // the first new line arrived, the others did not
+    writeFileAtomic(jp, torn.substr(0, torn.find('\n', cutAt) + 1));
+    reopen();
+    std::string now;
+    readFileBytes(jp, now);
+    CHECK(now == whole && has(in(cats), "100_p2"), "half a move is dropped");
+    CHECK(save(p0, "bx21", 0) && !has(in(cats), "100_p") && has(in(0), "100_p2"), "and its retry does all of it");
+    // the ranking backup carries the folders: renamed, empty and deleted ones too
+    const int empty = idIn(op("add", -1, "empty"));
+    save(p0, "bx22", cats);
+    std::string backup;
+    CHECK(exportRankingBackup(backup) && has(backup, "CHOOSEN-RANKING-2"), "a backup with folders");
+    op("rename", cats, "other");
+    op("delete", empty, "");
+    CHECK(importRankingBackup(backup) == 200 && has(apiBoxes(), "\"name\":\"big cats\"") && has(apiBoxes(), "\"name\":\"empty\"") &&
+              !has(apiBoxes(), "trips") && has(in(cats), "100_p2"), "restored as it was");
+    std::string broken = backup;
+    broken[broken.size() / 2] ^= 1;
+    CHECK(importRankingBackup(broken) == 400 && has(apiBoxes(), "\"name\":\"empty\""), "a damaged one changes nothing");
+    // stopped between its two files: the next start finishes the import
+    op("rename", cats, "third name");
+    rate(p0, 'R', "bx24");
+    auto stage = [&] {  // as an import leaves it when it is stopped right after its first step
+      std::string cur;
+      readFileBytes(jp, cur);
+      uint64_t h = 14695981039346656037ULL;
+      for (unsigned char c : cur) h = (h ^ c) * 1099511628211ULL;
+      writeFileAtomic(data + L"\\import.choosen", std::to_string(cur.size()) + " " + hex64(h) + "\n" + backup);
+    };
+    stage();
+    rate(p0, 'L', "bx26");  // a rating given after it (the import could not be finished)
+    reopen();
+    CHECK(has(apiHistory(-1, item(p0).fp), "bx26") && has(apiBoxes(), "third name") && !readFileBytes(data + L"\\import.choosen", now), "an old import never erases later ratings");
+    apiRevoke("bx26", st);
+    stage();
+    reopen();
+    CHECK(has(apiBoxes(), "\"name\":\"big cats\"") && has(in(cats), "100_p2") && !readFileBytes(data + L"\\import.choosen", now), "an interrupted import is finished");
+    op("delete", empty, "");
+    CHECK(save(p0, "bx25", empty) && !has(in(0), "100_p0") && has(in(cats), "100_p0"), "a folder deleted meanwhile: the picture stays where it was");
+    rate(p0, 'R', "bx23");
+    // rated while ungrouped, on a page that is not the cover: the work's history and "latest" find it
+    setGroup(0);
+    rate(p1, 'S', "bx11");
+    setGroup(1);
+    CHECK(has(apiHistory(-1, item(p0).fp), "bx11"), "a work's history is that of the page that speaks for it");
+    apiRevoke("bx11", st);
+    CHECK(rate(p0, 'S', "bx12").status == 200 && rate(p0, 'M', "bx13").status == 200 && item(p1).last == 'S', "one more of a star is a star");
+    CHECK(rate(p0, 'L', "bx14").status == 200 && rate(p0, 'M', "bx15").status == 200 && item(p1).last == 'L', "of a like, a like");
+    for (const char* c : {"bx15", "bx14", "bx13", "bx12"}) apiRevoke(c, st);
+    setGroup(0);
+    rate(p1, 'S', "");  // from before ids, on a page that is not the cover
+    const int p1n = item(p1).events;
+    setGroup(1);
+    const std::string hh = apiHistory(-1, item(p0).fp);
+    const size_t hat = hh.rfind("tick-");
+    apiRevoke(hh.substr(hat, hh.find('"', hat) - hat), st, item(p0).fp);
+    CHECK(item(p1).events == p1n - 1, "found through the work's history and taken back");
+    // a named rating keeps its extent when it is corrected
+    setGroup(0);
+    rate(p1, 'S', "bx30");
+    setGroup(1);
+    const int o0 = item(p0).events;
+    rate(p0, 'D', "bx31", "bx30");
+    CHECK(item(p0).events == o0 && item(p1).last == 'D', "a page's rating is corrected on that page only");
+    apiRevoke("bx31", st);
+    {
+      DebugItem d = item(p0);
+      const int was = d.events;
+      const std::string r = apiRate(d.id, d.fp, 'D', "bx33", "bx31", st, -1, true);
+      CHECK(has(r, "\"error\":\"gone\"") && item(p0).events == was, "correcting a rating that was taken back gives none");
+    }
+    {
+      // the state before an import can be brought back, also when it had no folders
+      std::string withF, none;
+      op("add", -1, "later");
+      exportRankingBackup(withF);
+      std::string jNow, bNow;
+      readFileBytes(jp, jNow);
+      readFileBytes(file, bNow);
+      writeFileAtomic(file, "");
+      reopen();
+      CHECK(!has(apiBoxes(), "later"), "a profile without that folder");
+      importRankingBackup(withF);
+      CHECK(has(apiBoxes(), "later"), "imported");
+      WIN32_FIND_DATAW fd;
+      std::wstring newest;
+      HANDLE h = FindFirstFileW((data + L"\\backup\\before-import-*.choosen").c_str(), &fd);
+      if (h != INVALID_HANDLE_VALUE) {
+        do newest = std::max(newest, std::wstring(fd.cFileName));
+        while (FindNextFileW(h, &fd));
+        FindClose(h);
+      }
+      readFileBytes(data + L"\\backup\\" + newest, none);
+      CHECK(importRankingBackup(none) == 200 && !has(apiBoxes(), "later"), "and the state before it is back, without the folder");
+      writeFileAtomic(file, bNow);
+      writeFileAtomic(jp, jNow);
+      reopen();
+    }
+    // old lines with one tick: two ratings apart, and one of a work whose page was moved since
+    reopen();
+    {
+      const std::string a0 = item(p0).fp, a1 = item(p1).fp, other = item("B (2)/b4.jpg").fp;
+      std::string j;
+      readFileBytes(jp, j);
+      const std::string t9 = std::to_string((1ULL << 40) + 9);
+      writeFileAtomic(jp, j + t9 + "\t1000\t" + a0 + "\tS\tX:\\old\\100_p0 - t.jpg\n" + t9 + "\t1000\t" + a1 + "\tS\tX:\\old\\100_p1 - t.jpg\n" +
+                              t9 + "\t2000\t" + other + "\tS\tX:\\else\\b4.jpg\n" + t9 + "\t3000\t" + other + "\tL\tX:\\else\\b4.jpg\n");
+      reopen();
+      const int n0 = item(p0).nS, n1 = item(p1).nS, no = item("B (2)/b4.jpg").nS;
+      rate(p0, 'L', "bx32", "tick-" + t9 + "-" + a0 + "-1000");
+      CHECK(item(p0).nS == n0 - 1 && item(p1).nS == n1 - 1 && item("B (2)/b4.jpg").nS == no, "an old rating is corrected on its own pages, wherever they are now");
+      const int nl = item("B (2)/b4.jpg").nL;
+      CHECK(has(apiRevoke("tick-" + t9 + "-" + other, st), "\"revoked\":0"), "a name that fits two ratings takes none back");
+      apiRevoke("tick-" + t9 + "-" + other + "-2000", st);
+      apiRevoke("tick-" + t9 + "-" + other + "-2000", st);  // sent twice
+      reopen();
+      CHECK(item("B (2)/b4.jpg").nL == nl, "the like of the same tick stays, also after a restart");
+      CHECK(item("B (2)/b4.jpg").nS == no - 1 && item(p0).nL > 0, "the other one of the same tick on its own");
+      writeFileAtomic(jp, j);
+      reopen();
+    }
+    // one rating taken back, wherever it is in the history
+    const std::string b4 = item("B (2)/b4.jpg").fp;
+    const std::string clean = apiHistory(-1, b4);
+    rate("B (2)/b4.jpg", 'S', "tb1");
+    rate("B (2)/b4.jpg", 'L', "tb2");
+    rate("B (2)/b4.jpg", 'S', "tb3");
+    apiRevoke("tb2", st, b4);
+    CHECK(!has(apiHistory(-1, b4), "tb2") && has(apiHistory(-1, b4), "tb1") && has(apiHistory(-1, b4), "tb3") && item("B (2)/b4.jpg").last == 'S', "a rating in the middle is gone, the others stay");
+    apiRevoke("tb2", st, b4);
+    CHECK(has(apiHistory(-1, b4), "tb1") && has(apiHistory(-1, b4), "tb3"), "the same request again takes nothing more");
+    apiRevoke("tb3", st, b4);
+    apiRevoke("tb1", st, b4);
+    CHECK(apiHistory(-1, b4) == clean, "all taken back: as before, not a pass");
+    const int nLpages = item("B (2)/b1.jpg").nL + item("B (2)/b2.jpg").nL + item("B (2)/b3.jpg").nL;
+    rate("B (2)/b4.jpg", 'L', "");  // no id: named by its tick
+    const std::string h = apiHistory(-1, b4);
+    setGroup(0);  // its pages are cards of their own now: the one rating still goes as a whole
+    const size_t at = h.rfind("tick-");
+    const std::string ref = h.substr(at, h.find('"', at) - at);
+    const std::string r1 = apiRevoke(ref, st, b4), r2 = apiRevoke(ref, st, b4);
+    setGroup(1);
+    const std::string after = apiHistory(-1, b4);
+    CHECK(!has(r1, "\"revoked\":0") && after == clean && has(r2, "\"revoked\":0"), "a rating from before ids too, once (%s | %s | %s | %s)",
+          r1.c_str(), r2.c_str(), clean.c_str(), after.c_str());
+    CHECK(item("B (2)/b1.jpg").nL + item("B (2)/b2.jpg").nL + item("B (2)/b3.jpg").nL == nLpages, "from every page");
+    setGroup(0);
+  }
+
   say("== archive (never show again)");
   {
     setGroup(1);

@@ -14,6 +14,7 @@
   import Gallery from './Gallery.svelte';
   import Ranking from './Ranking.svelte';
   import Settings from './Settings.svelte';
+  import BoxSheet from './BoxSheet.svelte';
   import { nav, type Tab } from './lib/nav.svelte';
   import { reloadSeen } from './lib/reload.svelte';
 
@@ -122,6 +123,7 @@
       <div class="screen" class:hidden={shown !== 'settings'}><Settings {st} /></div>
     </main>
   </div>
+  <BoxSheet />
 {:else if st && st.remote}
   <div class="empty">{t('PC の Choosen で写真フォルダを選んでください')}</div>
 {:else if st}

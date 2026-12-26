@@ -42,6 +42,7 @@
   import { Handover } from './lib/handover';
 
   let {
+    box = -1,
     filter,
     scope,
     hidden = '',
@@ -51,6 +52,7 @@
     seed = 0,
   }: {
     filter: string;
+    box?: number; // filter 'archived': the 保存フォルダ that is open
     scope: string;
     hidden?: string;
     onclose: () => void;
@@ -130,13 +132,14 @@
       total = 0;
       await page();
     } else {
-      const kind = opts.kind || filter;
+      const kind = filter === 'archived' ? filter : opts.kind || filter; // a folder plays its own pictures
       const r =
         kind === 'picks'
           ? await getJ<{ items: Card[] }>('/api/picks', { hidden }).catch(() => ({ items: [] as Card[] }))
           : await getJ<{ items: Card[] }>('/api/items', {
               hidden,
               filter: kind,
+              ...(kind === 'archived' ? { box } : {}),
               sort: 'random',
               seed: Math.floor(Math.random() * 1e9),
               offset: 0,
@@ -169,6 +172,7 @@
     const r = await getJ<{ total: number; items: Card[] }>('/api/items', {
       hidden,
       filter,
+      ...(filter === 'archived' ? { box } : {}),
       sort,
       seed,
       offset: items.length,
