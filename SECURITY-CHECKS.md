@@ -12,18 +12,20 @@ The README badges show workflow execution status on the public main branch. A su
 
 ## Download results
 
-The newest release is **0.22.0**; it has not been submitted to VirusTotal yet. The 0.21.0 results below were recorded on 2026-12-26 for its exact files (APK 5d2aaf7b…, EXE 345fadf8…). The Android APK and the EXE extracted from the published Windows ZIP were submitted. The ZIP itself was not submitted for a separate malware scan.
+The newest release is **0.23.0**. The 0.23.0 results below were recorded on 2026-12-30 for its exact files (APK 4a25a31f…, EXE c971a45d…). The Android APK and the EXE extracted from the published Windows ZIP were submitted. The ZIP itself was not submitted for a separate malware scan.
 
 | File | Result |
 |---|---|
-| 0.21.0 Android APK | [0 / 67 detections](https://www.virustotal.com/gui/file/5d2aaf7ba5fa0af4b4ee1cc82ed066f3d534df1e11c28b327d17cd0adb81d5a2/detection) |
-| 0.21.0 Windows EXE inside the ZIP | [2 / 70 detections — investigation unresolved](https://www.virustotal.com/gui/file/345fadf86c7dc55fecd7edfc864d98ea9355cdef1198aa9283ea195173c9ddcd/detection) |
+| 0.23.0 Android APK | [0 / 68 detections](https://www.virustotal.com/gui/file/4a25a31f624f772657d1352c07d92629784890f8646a88b3cb0295e0a382fdb3/detection) |
+| 0.23.0 Windows EXE inside the ZIP | [2 / 70 detections — investigation unresolved](https://www.virustotal.com/gui/file/c971a45d8065bcd3492342c2ead635760f390144d15f3996469dddef8a9766f3/detection) |
+| 0.21.0 Android APK (2026-12-26) | [0 / 67 detections](https://www.virustotal.com/gui/file/5d2aaf7ba5fa0af4b4ee1cc82ed066f3d534df1e11c28b327d17cd0adb81d5a2/detection) |
+| 0.21.0 Windows EXE inside the ZIP (2026-12-26) | [2 / 70 detections — investigation unresolved](https://www.virustotal.com/gui/file/345fadf86c7dc55fecd7edfc864d98ea9355cdef1198aa9283ea195173c9ddcd/detection) |
 | 0.16.0 Android APK (2026-10-21) | [0 / 67 detections](https://www.virustotal.com/gui/file/4fdd3df8fe6780935c63f3bcebd3093cc11476d03a870e861fc6e98f81335b79/detection) |
 | 0.16.0 Windows EXE inside the ZIP (2026-10-21) | [2 / 71 detections — investigation unresolved](https://www.virustotal.com/gui/file/4014d703b1c9f5e6ab607319d4f73e281e9c04f7a417a03f0a16d08cc8fa33b0/detection) |
 
-For both EXE files, Microsoft reported **Trojan:Win32/Wacatac.B!ml** and SecureAge reported **Malicious**. A local Microsoft Defender scan of the 0.21.0 files on 2026-12-26 (signatures 1.467.178.0) found no threats, which does not settle the VirusTotal result. Whether these are false positives has not been established. Avoid running the Windows binary until investigated.
+For all three EXE files, Microsoft reported **Trojan:Win32/Wacatac.B!ml** and SecureAge reported **Malicious**. A local Microsoft Defender scan of the 0.23.0 files on 2026-12-30 (signatures 1.469.20.0) found no threats, which does not settle the VirusTotal result. Whether these are false positives has not been established. Avoid running the Windows binary until investigated.
 
-The 0.21.0 APK report also lists one timeout (Zillya) and six engines unable to process the file type. Those outcomes are not clean results. Counts and verdicts can change; the linked reports are authoritative. No result is a guarantee of safety, and results for other versions do not apply to these files.
+The 0.23.0 APK report also lists six engines unable to process the file type, and the EXE report four. Those outcomes are not clean results. Counts and verdicts can change; the linked reports are authoritative. No result is a guarantee of safety, and results for other versions do not apply to these files.
 
 ## Source finding
 
@@ -37,6 +39,6 @@ Release checks verify the published files' sizes, SHA-256 hashes, archive conten
 
 | File | SHA-256 |
 |---|---|
-| Choosen-Android-arm64.apk | 5ed6e2c60ae5fb5c4af50eafc857c99402cc5fac6b13363b119c7124554cfeef |
-| Choosen-Windows-x64.zip | b67c189c6f2a2576aaba8c21d5f6b3a683e4db42f31b86649bb3b0327500bc0e |
-| Choosen.exe inside the ZIP | ef3fa5c346f254cc0c154eb4dabb2091717db16ebfab81977e646dc78acab5bd |
+| Choosen-Android-arm64.apk | 4a25a31f624f772657d1352c07d92629784890f8646a88b3cb0295e0a382fdb3 |
+| Choosen-Windows-x64.zip | 2041ea47c9e9d26c52d8d20994f55dae8870111553741809da733e6c5d45a5e9 |
+| Choosen.exe inside the ZIP | c971a45d8065bcd3492342c2ead635760f390144d15f3996469dddef8a9766f3 |

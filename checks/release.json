@@ -1,19 +1,19 @@
 {
-  "tag": "v0.22.0",
+  "tag": "v0.23.0",
   "artifacts": [
     {
       "name": "Choosen-Android-arm64.apk",
-      "sha256": "5ed6e2c60ae5fb5c4af50eafc857c99402cc5fac6b13363b119c7124554cfeef",
-      "bytes": 5750840,
+      "sha256": "4a25a31f624f772657d1352c07d92629784890f8646a88b3cb0295e0a382fdb3",
+      "bytes": 5791176,
       "kind": "apk"
     },
     {
       "name": "Choosen-Windows-x64.zip",
-      "sha256": "b67c189c6f2a2576aaba8c21d5f6b3a683e4db42f31b86649bb3b0327500bc0e",
-      "bytes": 731918,
+      "sha256": "2041ea47c9e9d26c52d8d20994f55dae8870111553741809da733e6c5d45a5e9",
+      "bytes": 752155,
       "kind": "windows",
-      "exe_sha256": "ef3fa5c346f254cc0c154eb4dabb2091717db16ebfab81977e646dc78acab5bd"
+      "exe_sha256": "c971a45d8065bcd3492342c2ead635760f390144d15f3996469dddef8a9766f3"
     }
   ],
-  "source_ref": "v0.22.0"
+  "source_ref": "v0.23.0"
 }
