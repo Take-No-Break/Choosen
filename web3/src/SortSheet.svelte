@@ -1,5 +1,7 @@
 <script lang="ts">
-  import { server, t } from './lib/i18n';
+  import { LANGS, server, t, type Lang } from './lib/i18n';
+  import { SORT_FOLDERS } from './lib/i18n-folders';
+  import { prefs, setFolderLang } from './lib/prefs.svelte';
   // サブフォルダに分ける: the 見送り / 好評 / 超好評 pictures of the chosen folders (or of chosen
   // pictures) go into a folder named after their verdict right next to them ("Artist/見送り/x.jpg").
   // The owner picks the kinds and sees how many first; the ratings stay (they follow the content),
@@ -95,7 +97,7 @@
   }
   async function start() {
     msg = '';
-    const r = await postJ<{ ok: boolean; error?: string }>('/api/sort', { scope: target.scope, ids: target.ids, kinds: [...kinds].join(',') }).catch(() => ({ ok: false, error: t('移動できませんでした') }));
+    const r = await postJ<{ ok: boolean; error?: string }>('/api/sort', { scope: target.scope, ids: target.ids, kinds: [...kinds].join(','), lang: prefs.folderLang }).catch(() => ({ ok: false, error: t('移動できませんでした') }));
     if (!r.ok) return void (msg = r.error ? server(r.error) : t('移動できませんでした'));
     const res = await follow();
     await tellGallery();
@@ -110,7 +112,7 @@
     if (!r.ok) return void (msg = r.error ? server(r.error) : t('元に戻せませんでした'));
     const res = await follow();
     if (before?.moves.length) mediaScan(before.moves.flat());
-    msg = t('{0} 枚を元の場所に戻しました', res.done);
+    msg = res.failed ? t('{0} 枚を元の場所に戻しました（{1} 枚はできませんでした）', res.done, res.failed) : t('{0} 枚を元の場所に戻しました', res.done);
     await count();
   }
   const busy = $derived(!!(job as Job | null)?.running);
@@ -137,7 +139,12 @@
         {/each}
       </div>
     {:else}
-      <p class="sub">{t('選んだ評価の写真を、それぞれ今あるフォルダの中の「見送り」「好評」「超好評」フォルダへ移します。評価はそのまま残り、あとで元に戻せます。')}</p>
+      <p class="sub">{t('選んだ評価の写真を、それぞれ今あるフォルダの中の「{0}」「{1}」「{2}」フォルダへ移します。評価はそのまま残り、あとで元に戻せます。', ...SORT_FOLDERS[prefs.folderLang])}</p>
+      <label class="names sub">{t('フォルダ名の言語')}
+        <select value={prefs.folderLang} disabled={busy} onchange={(e) => setFolderLang(e.currentTarget.value as Lang)}>
+          {#each LANGS as [v, label] (v)}<option value={v}>{label}</option>{/each}
+        </select>
+      </label>
       <div class="kinds">
         {#each KINDS as [k, name] (k)}
           <button class="kind" class:on={kinds.has(k)} disabled={busy || !counts[k]} onclick={() => toggle(k)}>
@@ -263,6 +270,20 @@
   .n {
     color: var(--muted);
     font-size: 12.5px;
+  }
+  .names {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .names select {
+    padding: 7px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: var(--surface-2);
+    color: var(--text);
+    font: inherit;
   }
   .kinds {
     display: flex;

@@ -1456,6 +1456,9 @@ int selftest() {
     CHECK(coreExportStart("liked", narrow(out), false).empty() && has(waitExport(), "\"done\":2,") &&
               platFileSize(liked + L" (2)\\K (1)\\k1.jpg") == 12000,
           "the same export again gets a new folder of its own (\" (2)\")");
+    CHECK(coreExportStart("liked", narrow(out), false, "en").empty() && has(waitExport(), "\"done\":2,") &&
+              platFileSize(out + L"\\Choosen Liked and super liked " + widen(day) + L"\\K (1)\\k1.jpg") == 12000,
+          "lang=en names the export's folder in English");
 
     std::string upper = narrow(xlib);
     for (auto& c : upper) c = (char)toupper((unsigned char)c);
@@ -1591,6 +1594,96 @@ int selftest() {
     waitJob();
     CHECK(platFileSize(slib + L"\\Other\\見送り\\o1.jpg") == 13000 && platFileSize(slib + L"\\Pixiv\\p1.jpg") == 11000,
           "only the chosen picture moved");
+
+    CHECK(coreSortStart("Pixiv", "", "passed,likeOnly", "en").empty(), "sorting with English folder names starts");
+    waitJob();
+    CHECK(platFileSize(slib + L"\\Pixiv\\Passed\\p1.jpg") == 11000 && platFileSize(slib + L"\\Pixiv\\Liked\\p2.jpg") == 11500,
+          "lang=en names the folders Passed and Liked");
+    CHECK(coreSortStart("Pixiv", "", "super", "pt").empty(), "sorting with Portuguese folder names starts");
+    waitJob();
+    CHECK(platFileSize(slib + L"\\Pixiv\\Supercurtidas\\p3.jpg") == 12000, "lang=pt names the folder Supercurtidas");
+    CHECK(has(coreSortCount("Pixiv|Other", "", "passed,likeOnly,super"), "{\"passed\":0,\"likeOnly\":0,\"super\":0,"),
+          "pictures sorted in one language are not sorted again in another");
+    CHECK(coreSortUndo().empty() && has(waitJob(), "\"done\":1,") && platFileSize(slib + L"\\Pixiv\\p3.jpg") == 12000 &&
+              !isDirectory(slib + L"\\Pixiv\\Supercurtidas"),
+          "undo works whatever the language of the names");
+
+    // Folders the owner already had under such a name, in any letter case.
+    mkdirs(slib + L"\\Pixiv\\Supercurtidas");
+    CHECK(coreSortStart("Pixiv", "", "super", "pt").empty() && has(waitJob(), "\"done\":1,") &&
+              has(coreSortMoves(), "Supercurtidas"),
+          "a sort into a folder that was already there");
+    CHECK(coreSortUndo().empty() && has(waitJob(), "\"done\":1,") && platFileSize(slib + L"\\Pixiv\\p3.jpg") == 12000 &&
+              isDirectory(slib + L"\\Pixiv\\Supercurtidas"),
+          "undo keeps an empty folder the sort did not make");
+    CHECK(coreSortStart("Pixiv", "", "super", "en").empty() && has(waitJob(), "\"done\":1,"), "one more sort");
+    std::string rec;
+    readFileBytes(sdata + L"\\moves.tsv", rec);
+    const auto lines = split(rec, '\n');
+    CHECK(lines.size() == 4 && lines[0].rfind("made\t\t", 0) == 0 && lines[2].rfind("file\t12000\t", 0) == 0,
+          "the record names the folder the sort made, the move and the picture");
+    writeFileAtomic(sdata + L"\\moves.tsv", lines[1] + "\n");  // as versions before 0.23.0 wrote it
+    CHECK(coreSortUndo().empty() && has(waitJob(), "\"done\":1,") && isDirectory(slib + L"\\Pixiv\\Super liked"),
+          "undo of an older version's sort moves the pictures back and leaves the folders");
+    writeRandom(slib + L"\\Other\\LIkEd\\p5.jpg", 13500, 706);
+    restart();
+    CHECK(rate("Other/LIkEd/p5.jpg", 'L', "s5").status == 200 &&
+              has(coreSortCount("Other", "", "likeOnly"), "\"likeOnly\":0,"),
+          "a folder of such a name counts in any letter case");
+
+    // A junction under such a name could lead anywhere, and the scan never enters one.
+    const std::wstring outside = base + L"\\sorted-outside", link = slib + L"\\Pixiv\\Super liked";
+    mkdirs(outside);
+    platRemoveEmptyDir(link);
+    _wsystem((L"mklink /J \"" + link + L"\" \"" + outside + L"\" >nul").c_str());
+    CHECK(isDirectory(link) && coreSortStart("Pixiv", "", "super", "en").empty() && has(waitJob(), "\"done\":0,\"failed\":1,") &&
+              platFileSize(slib + L"\\Pixiv\\p3.jpg") == 12000 && platFileSize(outside + L"\\p3.jpg") < 0,
+          "a sort does not move pictures through a junction");
+    platRemoveEmptyDir(link);  // the link only
+    CHECK(platOwnDir(link) == PlatDir::Created && platOwnDir(link) == PlatDir::Existed &&
+              platOwnDir(slib + L"\\Pixiv\\p3.jpg") == PlatDir::Failed,
+          "a folder counts as made only by the call that made it");
+    SetFileAttributesW(link.c_str(), FILE_ATTRIBUTE_HIDDEN);
+    CHECK(coreSortStart("Pixiv", "", "super", "en").empty() && has(waitJob(), "\"done\":0,\"failed\":1,") &&
+              item("Pixiv/p3.jpg").present,
+          "a sort does not put pictures into a hidden folder, where the scan would lose them");
+    SetFileAttributesW(link.c_str(), FILE_ATTRIBUTE_NORMAL);
+    platRemoveEmptyDir(link);
+
+    // Undo, when something else has taken the place of the folder the sort made.
+    CHECK(coreSortStart("Pixiv", "", "super", "en").empty() && has(waitJob(), "\"done\":1,"), "a sort to undo");
+    const std::wstring aside = slib + L"\\Pixiv\\aside";
+    MoveFileW(link.c_str(), aside.c_str());
+    writeRandom(outside + L"\\p3.jpg", 12000, 707);
+    _wsystem((L"mklink /J \"" + link + L"\" \"" + outside + L"\" >nul").c_str());
+    CHECK(coreSortUndo().empty() && has(waitJob(), "\"done\":0,\"failed\":1,") && isDirectory(link) &&
+              platFileSize(outside + L"\\p3.jpg") == 12000 && platFileSize(slib + L"\\Pixiv\\p3.jpg") < 0,
+          "undo takes nothing through a junction and leaves it");
+    platRemoveEmptyDir(link);
+    mkdirs(link);
+    CHECK(coreSortUndo().empty() && has(waitJob(), "\"failed\":1,") && isDirectory(link), "undo keeps an empty folder put in its place");
+    writeRandom(link + L"\\p3.jpg", 12000, 708);
+    CHECK(coreSortUndo().empty() && has(waitJob(), "\"failed\":1,") && platFileSize(link + L"\\p3.jpg") == 12000,
+          "undo leaves another picture of the same name and size alone");
+    platDeleteFile(link + L"\\p3.jpg");
+    platRemoveEmptyDir(link);
+    MoveFileW(aside.c_str(), link.c_str());
+    CHECK(coreSortUndo().empty() && has(waitJob(), "\"done\":1,\"failed\":0,") && item("Pixiv/p3.jpg").present &&
+              !isDirectory(link) && !coreSortUndo().empty(),
+          "what could not be undone stays recorded, and undo works once the folder is back");
+
+    // Folders the scan would not read: the pictures would leave the library.
+    g_cfg.ignore = ".*;SUPER liked";
+    CHECK(!coreSortStart("Pixiv", "", "super", "en").empty() && platFileSize(slib + L"\\Pixiv\\p3.jpg") == 12000,
+          "a sort into a folder name the scan ignores is refused");
+    g_cfg.ignore = Config{}.ignore;
+    g_cfg.maxDepths = {1};
+    CHECK(!coreSortStart("Pixiv", "", "super", "en").empty() && platFileSize(slib + L"\\Pixiv\\p3.jpg") == 12000,
+          "and so is one below the subfolder levels the scan reads");
+    g_cfg.maxDepths = {2};
+    CHECK(coreSortStart("Pixiv", "", "super", "en").empty() && has(waitJob(), "\"done\":1,\"failed\":0,") &&
+              item("Pixiv/Super liked/p3.jpg").present && coreSortUndo().empty() && has(waitJob(), "\"done\":1,"),
+          "the last level it reads is fine");
 
     g_cfg = saved;
     g_dataDir = savedData;

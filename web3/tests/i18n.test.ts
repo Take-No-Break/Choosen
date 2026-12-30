@@ -41,8 +41,7 @@ describe('screen languages', () => {
     it(`${name} has no leftover entries and no Japanese text`, () => {
       const used = new Set(keys);
       expect(Object.keys(dict).filter((k) => !used.has(k))).toEqual([]);
-      // the subfolders that 「サブフォルダに分ける」 makes keep their Japanese names on disk
-      const japanese = Object.values(dict).flat().filter((v) => JAPANESE.test(v.replace(/「(見送り|好評|超好評)」|"(見送り|好評|超好評)"/g, '')));
+      const japanese = Object.values(dict).flat().filter((v) => JAPANESE.test(v));
       expect(japanese).toEqual([]);
     });
   }

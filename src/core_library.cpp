@@ -395,6 +395,13 @@ bool isImageName(const std::wstring& n) {
   return false;
 }
 
+std::vector<std::string> ignoredNames() {
+  std::vector<std::string> out;
+  for (auto& p : split(toLower(g_cfg.ignore), ';'))
+    if (!p.empty()) out.push_back(p);
+  return out;
+}
+
 bool ignoredDir(const DirEntry& e, const std::vector<std::string>& ign) {
   if (e.hidden) return true;
   std::string n = toLower(narrow(e.name));
@@ -661,8 +668,7 @@ void scanThread(int gen) {
       levels.push_back(maxDepthOf((int)roots.size()));
       roots.push_back(widen(r));
     }
-    for (auto& p : split(toLower(g_cfg.ignore), ';'))
-      if (!p.empty()) ign.push_back(p);
+    ign = ignoredNames();
   }
   scanFound = scanHashed = scanToHash = scanDupes = scanSplit = 0;
   version++;

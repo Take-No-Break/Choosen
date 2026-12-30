@@ -20,13 +20,24 @@ std::mutex xmu;  // guards the three fields below
 std::string exportWhat, exportFolder;
 bool exportMove = false;
 
-// Japanese name of a kind (used in the new folder's name); nullptr if unknown.
-const char* exportKindName(const std::string& what) {
-  if (what == "archived") return "アーカイブ";
-  if (what == "passed") return "見送り";
-  if (what == "liked") return "好評と超好評";
-  if (what == "likeOnly") return "好評";
-  if (what == "super") return "超好評";
+// The languages a new folder can be named in; anything else is Japanese, the first one.
+enum { kNameJa, kNameEn, kNamePt, kNameLangs };
+int nameLang(const std::string& lang) { return lang == "en" ? kNameEn : lang == "pt" ? kNamePt : kNameJa; }
+
+// Name of a kind (used in the new folder's name); nullptr if unknown.
+const char* exportKindName(const std::string& what, const std::string& lang = "") {
+  static const struct {
+    const char* what;
+    const char* name[kNameLangs];
+  } kNames[] = {
+      {"archived", {"アーカイブ", "Saved", "Salvas"}},
+      {"passed", {"見送り", "Passed", "Dispensadas"}},
+      {"liked", {"好評と超好評", "Liked and super liked", "Curtidas e supercurtidas"}},
+      {"likeOnly", {"好評", "Liked", "Curtidas"}},
+      {"super", {"超好評", "Super liked", "Supercurtidas"}},
+  };
+  for (const auto& k : kNames)
+    if (what == k.what) return k.name[nameLang(lang)];
   return nullptr;
 }
 
@@ -136,8 +147,8 @@ void exportThread(std::vector<ExportFile> files, std::string folder, bool move) 
 
 using namespace core;
 
-std::string coreExportStart(const std::string& what, const std::string& to, bool move) {
-  const char* kind = exportKindName(what);
+std::string coreExportStart(const std::string& what, const std::string& to, bool move, const std::string& lang) {
+  const char* kind = exportKindName(what, lang);
   if (!kind) return "書き出す種類が正しくありません";
   if (to.empty()) return "保存先を選んでください";
   if (!isDirectory(widen(to))) return "保存先のフォルダが見つかりません";
@@ -213,7 +224,7 @@ std::string coreDebugExportPlace(const std::string& from, const std::string& to,
 
 // ---- Sorting into subfolders (評価ごとにサブフォルダへ) ------------------------------------------
 // The owner's own tidying: the pictures of the chosen kinds go into a subfolder named after the kind
-// right next to them ("Artist\見送り\x.jpg"), for the folders of a scope or for chosen pictures. The
+// right next to them ("Artist\見送り\x.jpg"; the screen chooses the names' language), for the folders of a scope or for chosen pictures. The
 // files stay in the library (a rating follows the file's content, so it stays too) and the folder
 // ranking keeps its artist folders. Pictures already in such a folder stay. The moves of the last
 // sort are kept in data\moves.tsv until they are undone ("元に戻す" moves them back). It shares the
@@ -221,12 +232,22 @@ std::string coreDebugExportPlace(const std::string& from, const std::string& to,
 namespace core {
 namespace {
 
-const char* const kSortKinds[][2] = {{"passed", "見送り"}, {"likeOnly", "好評"}, {"super", "超好評"}};
+const char* const kSortKinds[] = {"passed", "likeOnly", "super"};
 
-const char* sortFolderName(const std::string& kind) {
-  for (const auto& k : kSortKinds)
-    if (kind == k[0]) return k[1];
+const char* sortFolderName(const std::string& kind, const std::string& lang = "") {
+  for (const char* k : kSortKinds)
+    if (kind == k) return exportKindName(kind, lang);
   return nullptr;
+}
+
+// A folder a sort made, in any of its languages: what is in it is not sorted again after a change of
+// language. Windows ignores the letter case of names, so this does too.
+bool isSortFolder(const std::string& name) {
+  const std::string n = toLower(name);
+  for (const char* k : kSortKinds)
+    for (const char* lang : {"ja", "en", "pt"})
+      if (n == toLower(exportKindName(k, lang))) return true;
+  return false;
 }
 
 struct SortFile {
@@ -234,6 +255,7 @@ struct SortFile {
   std::string to;    // the new path, in the kind's folder next to it
   int64_t size = 0;  // as scanned: a file of another size there is not the rated image
   std::string kind;
+  bool unread = false;  // the scan would not read that folder (ignore=, or below the levels it reads)
 };
 
 std::wstring movesPath() { return g_dataDir + L"\\moves.tsv"; }
@@ -246,7 +268,8 @@ std::vector<int> parseIds(const std::string& ids) {
 }
 
 // The files a sort takes; call with `mu` held. kinds: passed, likeOnly, super (comma separated).
-std::vector<SortFile> sortList(const std::string& scope, const std::string& ids, const std::string& kinds) {
+std::vector<SortFile> sortList(const std::string& scope, const std::string& ids, const std::string& kinds,
+                               const std::string& lang = "") {
   std::vector<std::string> want;
   for (const auto& k : split(kinds, ','))
     if (sortFolderName(k)) want.push_back(k);
@@ -257,6 +280,7 @@ std::vector<SortFile> sortList(const std::string& scope, const std::string& ids,
   std::vector<char> chosen(items.size(), 0);
   for (int id : parseIds(ids))
     if (id >= 0 && id < (int)items.size()) chosen[id] = 1;
+  const std::vector<std::string> ign = ignoredNames();
   for (size_t i = 0; i < items.size(); ++i) {
     const Item& it = items[i];
     const bool picked = !scope.empty() ? (it.folder >= 0 && it.folder < (int)inScope.size() && inScope[it.folder]) : chosen[i];
@@ -268,62 +292,123 @@ std::vector<SortFile> sortList(const std::string& scope, const std::string& ids,
       if (cut == std::string::npos) break;
       const std::string dir = path.substr(0, cut);
       const std::string here = dir.substr(dir.find_last_of("\\/") + 1);
-      bool sorted = false;  // already in a 見送り / 好評 / 超好評 folder
-      for (const auto& s : kSortKinds) sorted |= here == s[1];
-      if (!sorted) out.push_back({widen(path), dir + "\\" + sortFolderName(k) + path.substr(cut), it.size, k});
+      if (isSortFolder(here)) break;
+      DirEntry e;
+      e.name = widen(sortFolderName(k, lang));
+      const int md = maxDepthOf(it.root), level = 1 + (int)std::count(it.rel.begin(), it.rel.end(), '/');
+      out.push_back({widen(path), dir + "\\" + sortFolderName(k, lang) + path.substr(cut), it.size, k,
+                     ignoredDir(e, ign) || (md >= 0 && level > md)});
       break;
     }
   }
   return out;
 }
 
-// The moves of the last sort (from, to), as written in data\moves.tsv.
-std::vector<std::pair<std::string, std::string>> readMoves() {
-  std::vector<std::pair<std::string, std::string>> out;
+// The last sort, as written in data\moves.tsv: a "from<TAB>to" line per picture, each followed by its
+// "file<TAB>size<TAB>fingerprint", after a "made<TAB><TAB>folder" line per folder the sort made itself.
+// Versions before 0.23.0 wrote only the two-field lines and skip the others.
+struct Move {
+  std::string from, to;
+  int64_t size = -1;  // -1: not recorded (an older version's sort)
+  uint64_t fp = 0;
+};
+struct SortRecord {
+  std::vector<Move> moves;
+  std::vector<std::string> made;
+};
+
+SortRecord readRecord() {
+  SortRecord r;
   std::string text;
-  if (!readFileBytes(movesPath(), text)) return out;
+  if (!readFileBytes(movesPath(), text)) return r;
   for (const auto& line : split(text, '\n')) {
     const auto f = split(line, '\t');
-    if (f.size() == 2 && !f[0].empty() && !f[1].empty()) out.push_back({f[0], f[1]});
+    if (f.size() == 2 && !f[0].empty() && !f[1].empty()) r.moves.push_back({f[0], f[1]});
+    if (f.size() != 3) continue;
+    if (f[0] == "made" && !f[2].empty()) r.made.push_back(f[2]);
+    if (f[0] == "file" && !r.moves.empty()) {
+      r.moves.back().size = std::strtoll(f[1].c_str(), nullptr, 10);
+      r.moves.back().fp = std::strtoull(f[2].c_str(), nullptr, 16);
+    }
   }
-  return out;
+  return r;
 }
+
+void writeRecord(const SortRecord& r) {
+  std::string o;
+  for (const auto& d : r.made) o += "made\t\t" + d + "\n";
+  for (const auto& m : r.moves) {
+    o += m.from + "\t" + m.to + "\n";
+    if (m.size < 0) continue;
+    char id[64];
+    std::snprintf(id, sizeof id, "file\t%lld\t%016llx\n", (long long)m.size, (unsigned long long)m.fp);
+    o += id;
+  }
+  writeFileAtomic(movesPath(), o);
+}
+
+std::string dirOf(const std::string& path) { return path.substr(0, path.find_last_of("\\/")); }
 
 void sortThread(std::vector<SortFile> files) {
   const int64_t t0 = nowMs();
-  std::unordered_set<std::string> made;
-  std::string log;
+  std::unordered_set<std::string> ready;
+  SortRecord rec;
   for (const SortFile& f : files) {
-    const std::string dir = f.to.substr(0, f.to.find_last_of('\\'));
-    bool ok = platFileSize(longPath(f.from)) == f.size;
-    ok = ok && (made.count(dir) || makeDirs(dir));
-    if (ok) made.insert(dir);
+    const std::string dir = dirOf(f.to);
+    bool ok = !f.unread && platFileSize(longPath(f.from)) == f.size;
+    if (ok && ready.count(dir)) {
+      ok = platRealDir(widen(dir));  // still the folder it was, not a link put in its place
+    } else if (ok) {
+      const PlatDir d = platOwnDir(widen(dir));
+      ok = d != PlatDir::Failed;
+      if (ok) ready.insert(dir);
+      if (d == PlatDir::Created) rec.made.push_back(dir);
+    }
     std::string placed;
-    if (ok) placed = placeFile(f.from, f.to, true);
-    if (!placed.empty()) log += narrow(f.from) + "\t" + placed + "\n";
+    const uint64_t fp = ok ? fingerprint(f.from, f.size) : 0;  // 0: it cannot be read, so it stays
+    if (fp) placed = placeFile(f.from, f.to, true);
+    if (!placed.empty()) rec.moves.push_back({narrow(f.from), placed, f.size, fp});
     (placed.empty() ? exportFailed : exportDone)++;
   }
-  if (!log.empty()) writeFileAtomic(movesPath(), log);  // the last sort, for 元に戻す
+  if (!rec.moves.empty()) writeRecord(rec);  // the last sort, for 元に戻す
   logLine("sort: " + std::to_string(exportDone.load()) + " files moved into subfolders, " +
           std::to_string(exportFailed.load()) + " failed, " + std::to_string(nowMs() - t0) + " ms");
   if (exportDone > 0) coreStartScan();  // the files are found in their new folders, ratings and all
   exportRunning = false;
 }
 
-void undoThread(std::vector<std::pair<std::string, std::string>> moves) {
-  std::unordered_set<std::string> made;
-  for (auto m = moves.rbegin(); m != moves.rend(); ++m) {
-    const std::string dir = m->first.substr(0, m->first.find_last_of("\\/"));
-    bool ok = made.count(dir) || makeDirs(dir);
-    if (ok) made.insert(dir);
-    ok = ok && !placeFile(widen(m->second), m->first, true).empty();
+// Whether the picture a sort put at m.to is still what is there: not reached through a link, and with
+// the content it had (an older version's record has no content to compare).
+bool stillThere(const Move& m) {
+  const std::wstring to = widen(m.to);
+  if (!platRealDir(widen(dirOf(m.to)))) return false;
+  return m.size < 0 || (platFileSize(longPath(to)) == m.size && fingerprint(to, m.size) == m.fp);
+}
+
+void undoThread(SortRecord rec) {
+  std::unordered_set<std::string> ready, keep;
+  SortRecord left;  // what could not be undone stays recorded, for another try
+  for (auto m = rec.moves.rbegin(); m != rec.moves.rend(); ++m) {
+    const std::string dir = dirOf(m->from);
+    bool ok = stillThere(*m) && (ready.count(dir) || makeDirs(dir));
+    if (ok) ready.insert(dir);
+    ok = ok && !placeFile(widen(m->to), m->from, true).empty();
+    if (!ok) {
+      keep.insert(dirOf(m->to));
+      left.moves.push_back(*m);
+    }
     (ok ? exportDone : exportFailed)++;
   }
-  // the kind folders the sort made go too, once nothing is left in them (anything else keeps them)
-  std::unordered_set<std::string> kindDirs;
-  for (const auto& m : moves) kindDirs.insert(m.second.substr(0, m.second.find_last_of("\\/")));
-  for (const auto& d : kindDirs) platRemoveEmptyDir(widen(d));
-  platDeleteFile(movesPath());
+  // The folders the sort made go too, once every picture is back out of them and nothing else is in
+  // them. A folder that was there before the sort stays, empty or not, and so do all of them when an
+  // older version sorted (its record doesn't say).
+  for (const auto& d : rec.made) {
+    if (keep.count(d)) left.made.push_back(d);
+    else if (platRealDir(widen(d))) platRemoveEmptyDir(widen(d));
+  }
+  std::reverse(left.moves.begin(), left.moves.end());
+  if (left.moves.empty()) platDeleteFile(movesPath());
+  else writeRecord(left);
   logLine("sort undone: " + std::to_string(exportDone.load()) + " files back, " + std::to_string(exportFailed.load()) +
           " failed");
   if (exportDone > 0) coreStartScan();
@@ -352,20 +437,23 @@ std::string coreSortCount(const std::string& scope, const std::string& ids, cons
     std::lock_guard<std::mutex> lk(mu);
     for (const auto& f : sortList(scope, ids, kinds))
       for (int k = 0; k < 3; ++k)
-        if (f.kind == kSortKinds[k][0]) n[k]++;
+        if (f.kind == kSortKinds[k]) n[k]++;
   }
   return "{\"passed\":" + std::to_string(n[0]) + ",\"likeOnly\":" + std::to_string(n[1]) + ",\"super\":" +
-         std::to_string(n[2]) + ",\"undo\":" + std::to_string(readMoves().size()) + "}";
+         std::to_string(n[2]) + ",\"undo\":" + std::to_string(readRecord().moves.size()) + "}";
 }
 
-std::string coreSortStart(const std::string& scope, const std::string& ids, const std::string& kinds) {
+std::string coreSortStart(const std::string& scope, const std::string& ids, const std::string& kinds,
+                          const std::string& lang) {
   if (scope.empty() && ids.empty()) return "フォルダか画像を選んでください";
   std::vector<SortFile> files;
   {
     std::lock_guard<std::mutex> lk(mu);
-    files = sortList(scope, ids, kinds);
+    files = sortList(scope, ids, kinds, lang);
   }
   if (files.empty()) return "該当する画像がありません";
+  if (std::all_of(files.begin(), files.end(), [](const SortFile& f) { return f.unread; }))
+    return "仕分け先のフォルダは、読み込む階層の設定か除外の設定で一覧に出なくなるため、移動しませんでした";
   if (!startJob("sort", (int)files.size())) return "ほかのファイル操作の途中です";
   logLine("sort: moving " + std::to_string(files.size()) + " files into subfolders");
   std::thread(sortThread, std::move(files)).detach();
@@ -373,18 +461,18 @@ std::string coreSortStart(const std::string& scope, const std::string& ids, cons
 }
 
 std::string coreSortUndo() {
-  auto moves = readMoves();
-  if (moves.empty()) return "元に戻す移動がありません";
-  if (!startJob("undo", (int)moves.size())) return "ほかのファイル操作の途中です";
-  std::thread(undoThread, std::move(moves)).detach();
+  SortRecord rec = readRecord();
+  if (rec.moves.empty()) return "元に戻す移動がありません";
+  if (!startJob("undo", (int)rec.moves.size())) return "ほかのファイル操作の途中です";
+  std::thread(undoThread, std::move(rec)).detach();
   return "";
 }
 
 std::string coreSortMoves() {
   std::string o = "{\"moves\":[";
   bool first = true;
-  for (const auto& m : readMoves()) {
-    o += std::string(first ? "" : ",") + "[" + jsonStr(m.first) + "," + jsonStr(m.second) + "]";
+  for (const auto& m : readRecord().moves) {
+    o += std::string(first ? "" : ",") + "[" + jsonStr(m.from) + "," + jsonStr(m.to) + "]";
     first = false;
   }
   return o + "]}";

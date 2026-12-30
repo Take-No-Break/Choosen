@@ -30,6 +30,7 @@ describe('保存フォルダ', () => {
     void outbox.push({ id: 2, fp: 'bb', a: 'A', cid: 'old', replace: '', box: 99 }); // not from putInBox
     await outbox.push({ id: 3, fp: 'cc', a: 'L', cid: 'next', replace: '' });
     expect(rates().at(-1)).toMatchObject({ cid: 'next' });
-    expect(boxes.note?.pic).toMatchObject({ id: 2, fp: 'bb' });
+    // set by the outbox's answer, which the compiler cannot see after the "= null" above
+    expect((boxes.note as { pic?: unknown } | null)?.pic).toMatchObject({ id: 2, fp: 'bb' });
   });
 });

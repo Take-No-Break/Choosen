@@ -154,6 +154,10 @@ export const PT: Dict = {
   '{0} 枚の写真': ['{0} foto', '{0} fotos'],
   '{0} 枚を「{1}」へコピーします。': ['Isso copia {0} foto para "{1}".', 'Isso copia {0} fotos para "{1}".'],
   '{0} 枚をサブギャラリーに追加しました': ['{0} foto adicionada à subgaleria', '{0} fotos adicionadas à subgaleria'],
+  '{0} 枚を元の場所に戻しました（{1} 枚はできませんでした）':
+    ['{0} foto voltou ao lugar original (falhas: {1})', '{0} fotos voltaram ao lugar original (falhas: {1})'],
+  '仕分け先のフォルダは、読み込む階層の設定か除外の設定で一覧に出なくなるため、移動しませんでした':
+    'Nada foi movido: o Choosen não leria mais a nova pasta, por causa do limite de subpastas ou dos nomes ignorados nas configurações',
   '{0} 枚を元の場所に戻しました': ['{0} foto voltou ao lugar original', '{0} fotos voltaram ao lugar original'],
   '{0} 枚を写真フォルダから移動します。元の場所からはなくなります。': [
     'Isso move {0} foto para fora da pasta de fotos. Ela não ficará mais onde estava.',
@@ -260,6 +264,7 @@ export const PT: Dict = {
   'フォルダを選ぶ': 'Escolher uma pasta',
   'フォルダ別': 'Por pasta',
   'フォルダ名': 'Nome da pasta',
+  'フォルダ名の言語': 'Nomes das pastas em',
   'フォルダ名とファイル名を表示': 'Mostrar nomes de pastas e arquivos',
   'フォルダ名とファイル名を隠す': 'Ocultar nomes de pastas e arquivos',
   'フォルダ順位順': 'Ranking da pasta',
@@ -305,8 +310,8 @@ export const PT: Dict = {
   '再評価': 'Reavaliação',
   '再評価だけ': 'Só reavaliação',
   '再評価のみ': 'Só reavaliação',
-  '写真と評価はこの端末（とつないだ自分の PC）の中だけにあり、どこにも送られません。写真フォルダの中身は変更しません（エクスポートの移動を除く）。':
-    'Suas fotos e avaliações ficam só neste aparelho (e no seu PC, quando conectado) e nunca são enviadas a lugar nenhum. As pastas de fotos nunca são alteradas (exceto quando Exportar move fotos).',
+  '写真と評価はこの端末（とつないだ自分の PC）の中だけにあり、どこにも送られません。写真フォルダの中身は変更しません（エクスポートの移動とサブフォルダへの仕分けを除く）。':
+    'Suas fotos e avaliações ficam só neste aparelho (e no seu PC, quando conectado) e nunca são enviadas a lugar nenhum. As pastas de fotos nunca são alteradas (exceto ao exportar com Mover ou ao organizar em subpastas).',
   '写真は変更も送信もされません': 'Suas fotos nunca são alteradas nem enviadas',
   '写真をスワイプで評価して、好きな一枚とフォルダのランキングを作るアプリです。':
     'Avalie suas fotos deslizando, e o Choosen monta o ranking das suas fotos e pastas favoritas.',
@@ -332,7 +337,7 @@ export const PT: Dict = {
   '解除できませんでした':
     'Não foi possível remover os celulares',
   '選んだ評価の画像を、保存先の中に作る日付つきのフォルダへまとめてコピーします。フォルダに保存した画像と見送りは移動もできます。評価は残ります。':
-    'Copia todas as fotos com a avaliação escolhida para uma pasta com data dentro do destino. Fotos arquivadas e recusadas também podem ser movidas. As avaliações são mantidas.',
+    'Copia todas as fotos com a avaliação escolhida para uma pasta com data dentro do destino. Fotos salvas em uma pasta e dispensadas também podem ser movidas. As avaliações são mantidas.',
   'すべての評価を1つのファイルに保存します（写真は含みません）。インポートすると、今の評価がそのファイルの内容に置き換わります。PC の入れ替えや、消えたときの復元に使います。':
     'Salva todas as avaliações em um arquivo (sem fotos). Importar substitui as avaliações atuais pelas do arquivo. Use ao trocar de PC ou para recuperar avaliações.',
   '選んだフォルダの評価だけを消します。写真は消えません。':
@@ -342,8 +347,8 @@ export const PT: Dict = {
   '写真フォルダ: {0}': 'Pastas de fotos: {0}',
   '写真フォルダがありません': 'Nenhuma pasta de fotos',
   '写真フォルダの中には書き出せません': 'Não é possível exportar para dentro de uma pasta de fotos',
-  '写真フォルダの中身を変更・削除することはありません（「書き出し」の移動を除く）。':
-    'As pastas de fotos nunca são alteradas nem apagadas (exceto quando Exportar move fotos).',
+  '写真フォルダの中身を変更・削除することはありません（エクスポートの移動とサブフォルダへの仕分けを除く）。':
+    'As pastas de fotos nunca são alteradas nem apagadas (exceto ao exportar com Mover ou ao organizar em subpastas).',
   '写真フォルダの直下': 'Pasta de fotos (só o nível superior)',
   '写真フォルダを追加': 'Adicionar pasta de fotos',
   '写真フォルダを選ぶ': 'Escolher pasta de fotos',
@@ -436,8 +441,8 @@ export const PT: Dict = {
   '連続日数': 'Dias seguidos',
   '週ごとのスワイプ': 'Swipes por semana',
   '選べませんでした。もう一度お試しください。': 'Não foi possível escolher. Tente de novo.',
-  '選んだ評価の写真を、それぞれ今あるフォルダの中の「見送り」「好評」「超好評」フォルダへ移します。評価はそのまま残り、あとで元に戻せます。':
-    'Move as fotos com as avaliações escolhidas para pastas chamadas "見送り" (dispensadas), "好評" (curtidas) e "超好評" (supercurtidas), dentro da pasta onde cada uma está agora. As avaliações continuam, e dá para desfazer depois.',
+  '選んだ評価の写真を、それぞれ今あるフォルダの中の「{0}」「{1}」「{2}」フォルダへ移します。評価はそのまま残り、あとで元に戻せます。':
+    'Move as fotos com as avaliações escolhidas para pastas chamadas "{0}", "{1}" e "{2}", dentro da pasta onde cada uma está agora. As avaliações continuam, e dá para desfazer depois.',
   '選択をやめる': 'Limpar a seleção',
   '閉じる': 'Fechar',
   '（{0} 枚）': ' ({0})',

@@ -26,6 +26,11 @@ bool platFlush(PlatFile* f);  // forces written bytes to the disk
 
 int64_t platFileSize(const std::wstring& path);  // -1 if missing
 bool platMakeDir(const std::wstring& path);      // true if it exists afterwards
+bool platRealDir(const std::wstring& path);  // a folder itself, not a link to one (symbolic link, junction)
+// For a folder that takes the owner's photos: Created only when this very call made it; Failed also for
+// a folder the scan never enters: a link, which could lead out of the library, or a hidden one.
+enum class PlatDir { Failed, Existed, Created };
+PlatDir platOwnDir(const std::wstring& path);
 bool platCopyFile(const std::wstring& from, const std::wstring& to);
 // Export (core_export.cpp): copy or move one file; both fail if `to` already exists, so nothing is
 // ever overwritten. A move to another drive copies and then deletes the original.

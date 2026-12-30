@@ -229,6 +229,7 @@ int todayNumber();
 std::string backupTo(const std::wstring& dir, size_t keep);
 void backupJournal();
 bool isImageName(const std::wstring& n);
+std::vector<std::string> ignoredNames();  // the folder names the scan skips (config ignore=), lower case; mu held
 bool ignoredDir(const DirEntry& e, const std::vector<std::string>& ign);
 void enumerate(const std::wstring& root, const std::string& relDir, std::vector<Found>& out,
                const std::vector<std::string>& ign, int gen, int levels);

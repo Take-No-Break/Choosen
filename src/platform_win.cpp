@@ -117,6 +117,19 @@ bool platMakeDir(const std::wstring& path) {
   return CreateDirectoryW(path.c_str(), nullptr) || GetLastError() == ERROR_ALREADY_EXISTS;
 }
 
+bool platRealDir(const std::wstring& path) {
+  const DWORD a = GetFileAttributesW(longPath(path).c_str());  // of a link itself, not of what it points to
+  return a != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_DIRECTORY) && !(a & FILE_ATTRIBUTE_REPARSE_POINT);
+}
+
+PlatDir platOwnDir(const std::wstring& path) {
+  const std::wstring p = longPath(path);
+  if (CreateDirectoryW(p.c_str(), nullptr)) return PlatDir::Created;
+  const DWORD a = GetFileAttributesW(p.c_str());
+  if (!platRealDir(path) || (a & (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM))) return PlatDir::Failed;  // as platListDir
+  return PlatDir::Existed;
+}
+
 bool platCopyFile(const std::wstring& from, const std::wstring& to) { return CopyFileW(from.c_str(), to.c_str(), FALSE) != 0; }
 
 bool platCopyNoReplace(const std::wstring& from, const std::wstring& to) {

@@ -117,6 +117,16 @@ bool platMakeDir(const std::wstring& path) {
   return mkdir(p.c_str(), 0700) == 0 || isDirectory(path);
 }
 
+bool platRealDir(const std::wstring& path) {
+  struct stat st;
+  return lstat(posixPath(path).c_str(), &st) == 0 && S_ISDIR(st.st_mode);
+}
+
+PlatDir platOwnDir(const std::wstring& path) {
+  if (mkdir(posixPath(path).c_str(), 0700) == 0) return PlatDir::Created;
+  return platRealDir(path) ? PlatDir::Existed : PlatDir::Failed;
+}
+
 bool platCopyFile(const std::wstring& from, const std::wstring& to) {
   std::string data;
   return readFileBytes(from, data) && writeFileAtomic(to, data);

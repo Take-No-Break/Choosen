@@ -133,8 +133,9 @@ bool itemFile(int id, const std::string& fpHex, std::wstring& path, uint64_t& fp
 // Export (書き出し, core_export.cpp): copies or moves the images of one kind into a new folder
 // "<to>\Choosen <kind> <date>", keeping their subfolders. Started only by the user; nothing is
 // overwritten. what: archived, passed, liked (likes and super likes), likeOnly, super.
+// lang: the language of the new folder's name (ja, en, pt; anything else is ja).
 // Returns "" when the job started, else the reason (Japanese, for the screen).
-std::string coreExportStart(const std::string& what, const std::string& to, bool move);
+std::string coreExportStart(const std::string& what, const std::string& to, bool move, const std::string& lang = "");
 // {"running","done","failed","total","move","what","folder"} of the current or last job.
 std::string coreExportState();
 // Files a job would handle now (a move also takes the byte-identical copies of those images).
@@ -142,13 +143,14 @@ int coreExportCount(const std::string& what, bool move);
 
 // Sorting into subfolders (評価ごとにサブフォルダへ, core_export.cpp): moves the pictures of the given
 // kinds (passed, likeOnly, super; comma separated) into a folder named after the kind (見送り, 好評,
-// 超好評) next to each picture, for the folders of "scope" or the item ids in "ids" (one of the two is
+// 超好評; in English or Portuguese with lang en or pt) next to each picture, for the folders of "scope" or the item ids in "ids" (one of the two is
 // needed: never the whole library). Shares the export's job slot and progress (what "sort" / "undo").
 // Count: {"passed","likeOnly","super","undo" (moves of the last sort that can be undone)}.
 // One picture's ratings in order with the points after each (the gallery's full view).
 std::string apiHistory(int id, const std::string& fpHex);
 std::string coreSortCount(const std::string& scope, const std::string& ids, const std::string& kinds);
-std::string coreSortStart(const std::string& scope, const std::string& ids, const std::string& kinds);  // "" = started
+std::string coreSortStart(const std::string& scope, const std::string& ids, const std::string& kinds,
+                          const std::string& lang = "");  // "" = started
 std::string coreSortUndo();   // moves the last sort back; "" = started
 std::string coreSortMoves();  // {"moves":[[from,to],...]} of the last sort (the phone updates its gallery)
 

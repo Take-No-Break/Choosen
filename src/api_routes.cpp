@@ -157,7 +157,7 @@ bool apiRoute(const ApiCall& q, int& status, std::string& body) {
   }
   if (p == "/api/sort") {  // GET: counts per kind; POST: move them into subfolders (the page asks first)
     if (post) {
-      const std::string err = coreSortStart(q.param("scope"), q.param("ids"), q.param("kinds"));
+      const std::string err = coreSortStart(q.param("scope"), q.param("ids"), q.param("kinds"), q.param("lang"));
       body = err.empty() ? "{\"ok\":true}" : "{\"ok\":false,\"error\":" + jsonStr(err) + "}";
     } else {
       body = coreSortCount(q.param("scope"), q.param("ids"), q.param("kinds", "passed,likeOnly,super"));
@@ -179,7 +179,7 @@ bool apiRoute(const ApiCall& q, int& status, std::string& body) {
     const std::string mode = q.param("mode", "copy");
     if (post) {
       const std::string err = mode == "copy" || mode == "move"
-                                  ? coreExportStart(q.param("what"), q.param("to"), mode == "move")
+                                  ? coreExportStart(q.param("what"), q.param("to"), mode == "move", q.param("lang"))
                                   : std::string("書き出し方が正しくありません");
       body = err.empty() ? "{\"ok\":true}" : "{\"ok\":false,\"error\":" + jsonStr(err) + "}";
     } else {

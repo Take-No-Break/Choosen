@@ -4,9 +4,12 @@
 //   autoNext: scroll layout, a like / super like moves on by itself (off: it only marks the
 //           picture, as in photo apps; the swipe up saves the mark)
 //   info:   the folder and file name on the picture (the eye button)
+//   folderLang: the language of the names of the folders a sort or an export makes (the app's language
+//           until another one is chosen)
 //   buttons: the look of ↩ ✕ ★ ♥ — glass (frosted; the main look, lib/buttonstyle.ts), line (a thin
 //           white ring, see-through, its colour shows the moment it is pressed), classic (coloured rings)
 import { buttonStyleFrom, BUTTONS_DEFAULT, type ButtonStyle } from './buttonstyle';
+import { lang, type Lang } from './i18n';
 export type { ButtonStyle } from './buttonstyle';
 export type Layout = 'cards' | 'scroll';
 
@@ -23,6 +26,7 @@ export const prefs = $state({
   layout: read<Layout>('choosen3.layout', ['cards', 'scroll'], 'cards'),
   autoNext: read('choosen3.autoNext', ['1', '0'], '1') === '1',
   info: read('choosen3.info', ['1', '0'], '1') === '1',
+  folderLang: read<Lang>('choosen3.folderLang', ['ja', 'en', 'pt'], lang),
   buttons: buttonStyle(),
 });
 
@@ -42,6 +46,11 @@ export function setButtonStyle(v: ButtonStyle) {
 export function setLayout(v: Layout) {
   prefs.layout = v;
   save('layout', v);
+}
+
+export function setFolderLang(v: Lang) {
+  prefs.folderLang = v;
+  save('folderLang', v);
 }
 
 export function toggleAutoNext() {

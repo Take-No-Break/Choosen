@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { LANGS, lang, server, setLang, t } from './lib/i18n';
+  import { LANGS, lang, server, setLang, t, type Lang } from './lib/i18n';
   // Settings: photo folders, controls, review share, works, effects, phones (QR) and export.
   // Everything is stored by the core (POST /api/config ...), shared with the Version 1 page.
   import { matchFolder } from './lib/folders';
@@ -9,7 +9,7 @@
   import { getJ, postJ, androidRankingFile, ANDROID, IOS, PHONE_APP, openIosSettings, openPc, lastPc, iconColor, setIconColor, type State } from './lib/api';
   import { type Intensity } from './lib/burst';
   import { fx, setFx } from './lib/fx.svelte';
-  import { prefs, setLayout, toggleAutoNext, setButtonStyle, type ButtonStyle } from './lib/prefs.svelte';
+  import { prefs, setFolderLang, setLayout, toggleAutoNext, setButtonStyle, type ButtonStyle } from './lib/prefs.svelte';
   import { theme, setTheme, type Theme } from './lib/theme.svelte';
   import { svg } from './ui/icons';
   import FolderBrowser from './FolderBrowser.svelte';
@@ -274,7 +274,7 @@
     if (!c.count) return say(t('該当する画像がありません'));
     const text = mode === 'move' ? t('{0} 枚を写真フォルダから移動します。元の場所からはなくなります。', c.count) : t('{0} 枚を「{1}」へコピーします。', c.count, dest);
     if (!confirm(text)) return;
-    const r = await postJ<{ ok: boolean; error?: string }>('/api/export', { what, to: dest, mode }).catch(() => ({ ok: false, error: t('書き出せませんでした') }));
+    const r = await postJ<{ ok: boolean; error?: string }>('/api/export', { what, to: dest, mode, lang: prefs.folderLang }).catch(() => ({ ok: false, error: t('書き出せませんでした') }));
     if (!r.ok) return say(r.error ? server(r.error) : t('書き出せませんでした'));
     watchJob();
   }
@@ -320,7 +320,7 @@
         <button class="item add" onclick={openIosSettings}>{@html svg('folder', 18)}<span>{t('写真へのアクセスを変更')}</span></button>
       </div>
     {:else}
-    <p class="note">{@html svg('folder', 16)}{t('写真フォルダの中身を変更・削除することはありません（「書き出し」の移動を除く）。')}</p>
+    <p class="note">{@html svg('folder', 16)}{t('写真フォルダの中身を変更・削除することはありません（エクスポートの移動とサブフォルダへの仕分けを除く）。')}</p>
 
     <div class="group">
       <div class="item head"><span class="label">{t('フォルダ')}</span></div>
@@ -519,6 +519,12 @@
           </span>
         </div>
         <div class="item">
+          <span class="label" id="folder-lang">{t('フォルダ名の言語')}</span>
+          <select aria-labelledby="folder-lang" value={prefs.folderLang} onchange={(e) => setFolderLang(e.currentTarget.value as Lang)}>
+            {#each LANGS as [v, label] (v)}<option value={v}>{label}</option>{/each}
+          </select>
+        </div>
+        <div class="item">
           <button class="btn" onclick={pickDest}>{@html svg('folder', 16)}{t('保存先')}</button>
           <span class="path muted">{dest}</span>
           <button class="btn primary" disabled={!dest || !!job?.running} onclick={runExport}>{t('書き出す')}</button>
@@ -578,7 +584,7 @@
           </ol>
         {/if}
         <h4>{t('プライバシー')}</h4>
-        <p class="muted">{t('写真と評価はこの端末（とつないだ自分の PC）の中だけにあり、どこにも送られません。写真フォルダの中身は変更しません（エクスポートの移動を除く）。')}</p>
+        <p class="muted">{t('写真と評価はこの端末（とつないだ自分の PC）の中だけにあり、どこにも送られません。写真フォルダの中身は変更しません（エクスポートの移動とサブフォルダへの仕分けを除く）。')}</p>
         <h4>GitHub</h4>
         <p class="muted">{t('ソースコードを公開しています。だれでも自由に使い、改良できます（MIT ライセンス）。公式の配布元は、この GitHub だけです。')}</p>
         {#each LINKS as [href, label] (href)}

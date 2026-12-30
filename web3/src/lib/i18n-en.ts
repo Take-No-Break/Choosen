@@ -154,6 +154,10 @@ export const EN: Dict = {
   '{0} 枚の写真': ['{0} picture', '{0} pictures'],
   '{0} 枚を「{1}」へコピーします。': ['This copies {0} picture to "{1}".', 'This copies {0} pictures to "{1}".'],
   '{0} 枚をサブギャラリーに追加しました': ['Added {0} picture to the sub-gallery', 'Added {0} pictures to the sub-gallery'],
+  '{0} 枚を元の場所に戻しました（{1} 枚はできませんでした）':
+    ['Moved {0} picture back ({1} failed)', 'Moved {0} pictures back ({1} failed)'],
+  '仕分け先のフォルダは、読み込む階層の設定か除外の設定で一覧に出なくなるため、移動しませんでした':
+    'Nothing was moved: Choosen would no longer read the new folder, because of the subfolder limit or the ignored names in your settings',
   '{0} 枚を元の場所に戻しました': ['Moved {0} picture back', 'Moved {0} pictures back'],
   '{0} 枚を写真フォルダから移動します。元の場所からはなくなります。': [
     'This moves {0} picture out of the photo folder. It will no longer be where it was.',
@@ -255,6 +259,7 @@ export const EN: Dict = {
   'フォルダを選ぶ': 'Choose a folder',
   'フォルダ別': 'By folder',
   'フォルダ名': 'Folder name',
+  'フォルダ名の言語': 'Folder names in',
   'フォルダ名とファイル名を表示': 'Show folder and file names',
   'フォルダ名とファイル名を隠す': 'Hide folder and file names',
   'フォルダ順位順': 'Folder rank',
@@ -300,8 +305,8 @@ export const EN: Dict = {
   '再評価': 'Re-rating',
   '再評価だけ': 'Re-rating only',
   '再評価のみ': 'Re-rating only',
-  '写真と評価はこの端末（とつないだ自分の PC）の中だけにあり、どこにも送られません。写真フォルダの中身は変更しません（エクスポートの移動を除く）。':
-    'Your pictures and ratings stay on this device (and on your own PC when connected) and are never sent anywhere. Your photo folders are never changed (except when Export moves pictures).',
+  '写真と評価はこの端末（とつないだ自分の PC）の中だけにあり、どこにも送られません。写真フォルダの中身は変更しません（エクスポートの移動とサブフォルダへの仕分けを除く）。':
+    'Your pictures and ratings stay on this device (and on your own PC when connected) and are never sent anywhere. Your photo folders are never changed (except when you use Export with Move, or Sort into subfolders).',
   '写真は変更も送信もされません': 'Your pictures are never changed or sent anywhere',
   '写真をスワイプで評価して、好きな一枚とフォルダのランキングを作るアプリです。':
     'Rate your pictures by swiping, and Choosen ranks your favorite pictures and folders.',
@@ -327,7 +332,7 @@ export const EN: Dict = {
   '解除できませんでした':
     'Could not remove the phones',
   '選んだ評価の画像を、保存先の中に作る日付つきのフォルダへまとめてコピーします。フォルダに保存した画像と見送りは移動もできます。評価は残ります。':
-    'Copies all pictures with the chosen rating into a dated folder inside the destination. Archived and passed pictures can also be moved. Ratings are kept.',
+    'Copies all pictures with the chosen rating into a dated folder inside the destination. Pictures saved to a folder and passed ones can also be moved. Ratings are kept.',
   'すべての評価を1つのファイルに保存します（写真は含みません）。インポートすると、今の評価がそのファイルの内容に置き換わります。PC の入れ替えや、消えたときの復元に使います。':
     'Saves all ratings in one file (no pictures). Importing replaces the current ratings with the ones in the file. Use it when changing PCs or to restore lost ratings.',
   '選んだフォルダの評価だけを消します。写真は消えません。':
@@ -337,8 +342,8 @@ export const EN: Dict = {
   '写真フォルダ: {0}': 'Photo folders: {0}',
   '写真フォルダがありません': 'No photo folders',
   '写真フォルダの中には書き出せません': 'Cannot export into a photo folder',
-  '写真フォルダの中身を変更・削除することはありません（「書き出し」の移動を除く）。':
-    'Your photo folders are never changed or deleted (except when Export moves pictures).',
+  '写真フォルダの中身を変更・削除することはありません（エクスポートの移動とサブフォルダへの仕分けを除く）。':
+    'Your photo folders are never changed or deleted (except when you use Export with Move, or Sort into subfolders).',
   '写真フォルダの直下': 'Photo folder (top level only)',
   '写真フォルダを追加': 'Add a photo folder',
   '写真フォルダを選ぶ': 'Choose a photo folder',
@@ -431,8 +436,8 @@ export const EN: Dict = {
   '連続日数': 'Day streak',
   '週ごとのスワイプ': 'Swipes per week',
   '選べませんでした。もう一度お試しください。': 'Could not choose it. Please try again.',
-  '選んだ評価の写真を、それぞれ今あるフォルダの中の「見送り」「好評」「超好評」フォルダへ移します。評価はそのまま残り、あとで元に戻せます。':
-    'Moves the pictures with the chosen ratings into folders named "見送り" (passed), "好評" (liked) and "超好評" (super liked) inside the folder each one is in now. The ratings are kept, and you can undo it later.',
+  '選んだ評価の写真を、それぞれ今あるフォルダの中の「{0}」「{1}」「{2}」フォルダへ移します。評価はそのまま残り、あとで元に戻せます。':
+    'Moves the pictures with the chosen ratings into folders named "{0}", "{1}" and "{2}" inside the folder each one is in now. The ratings are kept, and you can undo it later.',
   '選択をやめる': 'Clear the selection',
   '閉じる': 'Close',
   '（{0} 枚）': ' ({0})',
