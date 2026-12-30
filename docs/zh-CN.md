@@ -6,7 +6,7 @@
 
 [⬇ Android APK](https://github.com/Take-No-Break/Choosen/releases/latest/download/Choosen-Android-arm64.apk) · [⬇ Windows ZIP](https://github.com/Take-No-Break/Choosen/releases/latest/download/Choosen-Windows-x64.zip)
 
-⚠️ 下载按钮始终提供最新版本（0.22.0），请安装最新版本。0.22.0版尚未在VirusTotal中检查。0.21.0版的VirusTotal检查结果（2026-12-26）：Windows版有2/70项检出，仍待调查；Android版为0/67。[查看检查结果](../SECURITY-CHECKS.md)。
+⚠️ 下载按钮始终提供最新版本（0.23.0），请安装最新版本。0.23.0版的VirusTotal检查结果（2026-12-30）：Windows版有2/70项检出，仍待调查；Android版为0/68。[查看检查结果](../SECURITY-CHECKS.md)。
 
 ## 喜欢，还是跳过？
 

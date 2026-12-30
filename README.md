@@ -15,7 +15,7 @@ Choosen helps you work through a photo collection one picture at a time. Choose 
 
 Android 10+ / ARM64 · Windows x64 + Microsoft Edge
 
-⚠️ Downloads are always the newest release (0.22.0); install that one. 0.22.0 has not been scanned on VirusTotal yet. VirusTotal results for **0.21.0**, recorded 2026-12-26: Windows **2/70 detections** (investigation unresolved), Android **0/67**. [Read the results before downloading](SECURITY-CHECKS.md).
+⚠️ Downloads are always the newest release (0.23.0); install that one. VirusTotal results for **0.23.0**, recorded 2026-12-30: Windows **2/70 detections** (investigation unresolved), Android **0/68**. [Read the results before downloading](SECURITY-CHECKS.md).
 
 
 ## Start with your photo folders
@@ -58,13 +58,13 @@ After rating, you can let Choosen sort the original files into subfolders on **A
 2. Choose the rating groups you want to organize and review the photo counts.
 3. Choose **Move** to place those originals into rating folders inside each photo's existing folder.
 
-Choosen creates these folders as needed. Their names currently stay in Japanese, including when the interface is in English:
+Choosen creates these folders as needed. Their names follow the app's language, and you can choose English, Japanese or Portuguese next to the button:
 
 ```text
 Your photo folder/
-├── 好評/       Liked ♥
-├── 超好評/     Super liked ★
-└── 見送り/     Passed
+├── Liked/          ♥  (好評, Curtidas)
+├── Super liked/    ★  (超好評, Supercurtidas)
+└── Passed/            (見送り, Dispensadas)
 ```
 
 Your ratings follow the photos, and you can undo the last sorting operation. On Android, moving files may require **All files access** permission. Organize files on the device that holds the library; these controls aren't available while a phone is viewing a PC library remotely.
