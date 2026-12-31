@@ -46,4 +46,4 @@ Achou algo estranho ou tem uma ideia? Conte em [Issues](https://github.com/Take-
 
 ## Quem criou
 
-**Bruno Eric / Take-No-Break** — direção do produto, decisões e testes no aparelho. **Claude Opus (IA da Anthropic)** e **Codex (IA da OpenAI)** — implementação, revisão e apoio ao desenvolvimento. [Detalhes das contribuições](../CONTRIBUTORS.md).
+**Take-No-Break** — direção do produto, decisões e testes no aparelho. **Claude Opus (IA da Anthropic)** e **Codex (IA da OpenAI)** — implementação, revisão e apoio ao desenvolvimento. [Detalhes das contribuições](../CONTRIBUTORS.md).

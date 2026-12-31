@@ -46,4 +46,4 @@ Got an idea or spotted a problem? Tell us in [Issues](https://github.com/Take-No
 
 ## Contributors
 
-**Bruno Eric / Take-No-Break** — product direction and hands-on testing. **Claude Opus (Anthropic AI)** and **Codex (OpenAI AI)** — implementation, review, and development support. [Contribution details](../CONTRIBUTORS.md).
+**Take-No-Break** — product direction and hands-on testing. **Claude Opus (Anthropic AI)** and **Codex (OpenAI AI)** — implementation, review, and development support. [Contribution details](../CONTRIBUTORS.md).

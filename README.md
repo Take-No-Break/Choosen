@@ -116,7 +116,7 @@ Choosen is independent and is not affiliated with Tinder. This is the home of th
 
 ## Contributors
 
-- **[Bruno Eric / Take-No-Break](https://github.com/Take-No-Break)** — product direction, feature decisions and hands-on testing.
+- **[Take-No-Break](https://github.com/Take-No-Break)** — product direction, feature decisions and hands-on testing.
 - **Claude Opus (Anthropic AI)** — implementation, bug fixes and code review.
 - **Codex (OpenAI AI)** — implementation, independent verification, releases and documentation.
 

@@ -46,4 +46,4 @@
 
 ## 制作・協力
 
-**Bruno Eric / Take-No-Break**：企画・仕様の判断・実機での確認。**Claude Opus（AnthropicのAI）** と **Codex（OpenAIのAI）**：実装・レビュー・開発支援。[役割の詳細](../CONTRIBUTORS.md)。
+**Take-No-Break**：企画・仕様の判断・実機での確認。**Claude Opus（AnthropicのAI）** と **Codex（OpenAIのAI）**：実装・レビュー・開発支援。[役割の詳細](../CONTRIBUTORS.md)。

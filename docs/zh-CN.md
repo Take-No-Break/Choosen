@@ -46,4 +46,4 @@
 
 ## 制作与协作
 
-**Bruno Eric / Take-No-Break**：产品方向、功能决策和实际测试。**Claude Opus（Anthropic AI）** 和 **Codex（OpenAI AI）**：实现、审查及开发支持。[贡献详情](../CONTRIBUTORS.md)。
+**Take-No-Break**：产品方向、功能决策和实际测试。**Claude Opus（Anthropic AI）** 和 **Codex（OpenAI AI）**：实现、审查及开发支持。[贡献详情](../CONTRIBUTORS.md)。
