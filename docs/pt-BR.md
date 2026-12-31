@@ -6,7 +6,7 @@ Deslize suas fotos como no Tinder e descubra suas favoritas!
 
 [⬇ Android APK](https://github.com/Take-No-Break/Choosen/releases/latest/download/Choosen-Android-arm64.apk) · [⬇ Windows ZIP](https://github.com/Take-No-Break/Choosen/releases/latest/download/Choosen-Windows-x64.zip)
 
-⚠️ Os downloads são sempre a versão mais recente (0.23.0); instale essa. Resultados do VirusTotal para a versão 0.23.0, registrados em 2026-12-30: Windows 2/70 detecções, ainda em investigação; Android 0/68. [Veja os resultados](../SECURITY-CHECKS.md).
+⚠️ Os downloads são sempre a versão mais recente (0.24.0); instale essa. Resultados do VirusTotal para a versão 0.24.0, registrados em 2026-12-30: Windows 1/69 detecções, ainda em investigação; Android 0/68. [Veja os resultados](../SECURITY-CHECKS.md).
 
 ## Gostou, amou ou passou?
 

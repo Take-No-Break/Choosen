@@ -6,7 +6,7 @@
 
 [⬇ Android APK](https://github.com/Take-No-Break/Choosen/releases/latest/download/Choosen-Android-arm64.apk) · [⬇ Windows ZIP](https://github.com/Take-No-Break/Choosen/releases/latest/download/Choosen-Windows-x64.zip)
 
-⚠️ ปุ่มดาวน์โหลดให้เวอร์ชันล่าสุดเสมอ (0.23.0) โปรดติดตั้งเวอร์ชันนั้น ผล VirusTotal สำหรับเวอร์ชัน 0.23.0 บันทึกเมื่อ 2026-12-30: ตรวจพบ Windows 2/70 รายการ ยังอยู่ระหว่างการตรวจสอบ ส่วน Android 0/68 [ดูผลการตรวจสอบ](../SECURITY-CHECKS.md)
+⚠️ ปุ่มดาวน์โหลดให้เวอร์ชันล่าสุดเสมอ (0.24.0) โปรดติดตั้งเวอร์ชันนั้น ผล VirusTotal สำหรับเวอร์ชัน 0.24.0 บันทึกเมื่อ 2026-12-30: ตรวจพบ Windows 1/69 รายการ ยังอยู่ระหว่างการตรวจสอบ ส่วน Android 0/68 [ดูผลการตรวจสอบ](../SECURITY-CHECKS.md)
 
 ## ชอบ ชอบมาก หรือข้าม?
 

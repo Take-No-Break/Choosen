@@ -15,7 +15,7 @@ Choosen helps you work through a photo collection one picture at a time. Choose 
 
 Android 10+ / ARM64 · Windows x64 + Microsoft Edge
 
-⚠️ Downloads are always the newest release (0.23.0); install that one. VirusTotal results for **0.23.0**, recorded 2026-12-30: Windows **2/70 detections** (investigation unresolved), Android **0/68**. [Read the results before downloading](SECURITY-CHECKS.md).
+⚠️ Downloads are always the newest release (0.24.0); install that one. VirusTotal results for **0.24.0**, recorded 2026-12-30: Windows **1/69 detections** (investigation unresolved), Android **0/68**. [Read the results before downloading](SECURITY-CHECKS.md).
 
 
 ## Start with your photo folders
