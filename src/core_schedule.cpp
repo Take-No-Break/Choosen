@@ -92,76 +92,95 @@ double wilsonLower(int liked, int n) {
 
 // Ranks folders of equal depth by score, then super likes, then sample size.
 void rankFolders(const std::vector<double>& score, const std::vector<int>& rated, const std::vector<int>& supers,
-                 std::vector<int>& rankOut) {
+                 const std::vector<int>& among, std::vector<int>& rankOut) {
   // Folders rank against the others of their depth; artist folders all rank together at the
   // artist depth, including a photo folder that is one artist because its subfolders are not read.
   int maxDepth = g_cfg.artistDepth;
   for (auto& f : folders) maxDepth = std::max(maxDepth, f.depth);
   std::vector<std::vector<int>> byDepth(maxDepth + 1);
   for (int i = 0; i < (int)folders.size(); ++i)
-    if (rated[i] > 0) byDepth[isArtist(folders[i]) ? g_cfg.artistDepth : folders[i].depth].push_back(i);
+    if (among[i] > 0) byDepth[isArtist(folders[i]) ? g_cfg.artistDepth : folders[i].depth].push_back(i);
   rankOut.assign(folders.size(), 0);
   for (auto& v : byDepth) {
     std::sort(v.begin(), v.end(), [&](int a, int b) {
       if (score[a] != score[b]) return score[a] > score[b];
       if (supers[a] != supers[b]) return supers[a] > supers[b];
       if (rated[a] != rated[b]) return rated[a] > rated[b];
+      if (among[a] != among[b]) return among[a] > among[b];
       return folders[a].path < folders[b].path;
     });
     for (int r = 0; r < (int)v.size(); ++r) rankOut[v[r]] = r + 1;
   }
 }
 
-// The page that speaks for a work: the one whose latest rating is newest (the same rule the
-// ranking baseline uses); among unrated pages, the one touched most recently (e.g. held); the
-// cover otherwise. A hold goes to every page, so the chosen page carries the hold as well.
+// How much a verdict counts: super like, like, pass, none.
+static int verdictRank(char last) { return last == 'S' ? 3 : last == 'L' ? 2 : last == 'D' ? 1 : 0; }
+
+// The page that speaks for a work: the one with the best latest rating (then the most points, then the
+// newest), so a work is one vote however many pages it has, and passing its last page does not undo a
+// page that was liked. A rating of the whole work sets every page alike. Among unrated pages, the one
+// touched most recently (e.g. held); the cover otherwise. A hold goes to every page, so the chosen
+// page carries the hold as well.
 int leadOf(const Work& w) {
+  auto better = [](const Item& a, const Item& b) {
+    const int va = verdictRank(a.last), vb = verdictRank(b.last);
+    if (va != vb) return va > vb;
+    if (a.p != b.p) return a.p > b.p;
+    if (a.lastRateTick != b.lastRateTick) return a.lastRateTick > b.lastRateTick;
+    if (b.ev.empty() || a.ev.empty()) return b.ev.empty() && !a.ev.empty();
+    return a.ev.back().tick > b.ev.back().tick;
+  };
   int best = w.pages[0];
-  bool bestRated = false;
-  uint64_t bestRate = 0, bestTouch = 0;
-  for (int i : w.pages) {
-    const Item& it = items[i];
-    if (it.ev.empty()) continue;
-    const uint64_t touch = it.ev.back().tick;
-    bool better;
-    if (it.rated != bestRated) better = it.rated;
-    else if (it.rated && it.lastRateTick != bestRate) better = it.lastRateTick > bestRate;
-    else better = touch > bestTouch || items[best].ev.empty();
-    if (better) best = i, bestRated = it.rated, bestRate = it.lastRateTick, bestTouch = touch;
-  }
+  for (int i : w.pages)
+    if (better(items[i], items[best])) best = i;
   return best;
 }
 
+// One card, by its latest rating, in its folder and every folder above it.
+static void countCard(std::vector<Folder>& in, int folder, const Item& it, size_t images) {
+  for (int f = folder; f >= 0; f = in[f].parent) {
+    Folder& F = in[f];
+    F.total++;
+    F.images += (int)images;
+    if (!it.rated) continue;
+    F.rated++;
+    F.liked += it.last != 'D';
+    F.supers += it.last == 'S';
+  }
+}
+
+static void clearCounts(std::vector<Folder>& in) {
+  for (Folder& F : in) F.total = F.images = F.rated = F.liked = F.supers = 0;
+}
+
+// Scores and ranks from the counts. unratedToo: folders without a rating get a rank as well.
+static void scoreFolders(std::vector<Folder>& in, bool unratedToo) {
+  std::vector<double> score;
+  std::vector<int> rated, supers, total, rank;
+  for (Folder& F : in) {
+    F.score = 100.0 * wilsonLower(F.liked, F.rated);
+    score.push_back(F.score), rated.push_back(F.rated), supers.push_back(F.supers), total.push_back(F.total);
+  }
+  rankFolders(score, rated, supers, unratedToo ? total : rated, rank);
+  for (size_t i = 0; i < in.size(); ++i) in[i].rank = rank[i];
+}
+
+// By work, whatever the grouping setting: a work of ten pages is one vote, not ten.
 void computeFolders() {
-  const size_t n = folders.size();
-  std::vector<int> rated(n, 0), liked(n, 0), supers(n, 0), total(n, 0), images(n, 0);
-  for (auto& w : works) {
-    if (w.folder < 0) continue;
-    const Item& it = items[leadOf(w)];
-    for (int f = w.folder; f >= 0; f = folders[f].parent) {
-      total[f]++;
-      images[f] += (int)w.pages.size();
-      if (it.rated) {
-        rated[f]++;
-        liked[f] += it.last != 'D';
-        supers[f] += it.last == 'S';
-      }
-    }
-  }
-  std::vector<double> score(n);
-  for (size_t i = 0; i < n; ++i) score[i] = 100.0 * wilsonLower(liked[i], rated[i]);
-  std::vector<int> rank;
-  rankFolders(score, rated, supers, rank);
-  for (size_t i = 0; i < n; ++i) {
-    Folder& F = folders[i];
-    F.total = total[i];
-    F.images = images[i];
-    F.rated = rated[i];
-    F.liked = liked[i];
-    F.supers = supers[i];
-    F.score = score[i];
-    F.rank = rank[i];
-  }
+  clearCounts(folders);
+  for (const Work& w : groups) countCard(folders, w.folder, items[leadOf(w)], w.pages.size());
+  scoreFolders(folders, false);
+}
+
+// The same for the pictures saved in one 保存フォルダ, which count nowhere else. Many were saved
+// without ever being rated, so every folder with a picture there gets a rank.
+std::vector<Folder> boxFolders(int box) {
+  std::vector<Folder> out = folders;
+  clearCounts(out);
+  for (const auto& g : archivedGroups(std::vector<char>(folders.size(), 1), true))
+    if (boxIdOf(items[g[0]]) == box) countCard(out, items[g[0]].folder, items[leadOf({-1, g})], g.size());
+  scoreFolders(out, true);
+  return out;
 }
 
 // Folder scores and ranks as they were at an earlier moment, recomputed from the ratings made
@@ -173,14 +192,13 @@ void ranksBefore(bool byTime, uint64_t limit, std::vector<int>& rank, std::vecto
   const size_t n = folders.size();
   std::vector<int> liked(n, 0), supers(n, 0);
   rated.assign(n, 0);
-  for (auto& w : works) {
+  for (auto& w : groups) {
     if (w.folder < 0) continue;
-    char last = 0;
-    uint64_t lastTick = 0;
+    char last = 0;  // the best page's verdict then (see leadOf)
     for (int i : w.pages)
       for (auto e = items[i].ev.rbegin(); e != items[i].ev.rend(); ++e)
         if ((byTime ? (uint64_t)e->ms : e->tick) < limit && (e->a == 'L' || e->a == 'S' || e->a == 'D')) {
-          if (!last || e->tick > lastTick) last = e->a, lastTick = e->tick;
+          if (verdictRank(e->a) > verdictRank(last)) last = e->a;
           break;
         }
     if (!last) continue;
@@ -192,7 +210,7 @@ void ranksBefore(bool byTime, uint64_t limit, std::vector<int>& rank, std::vecto
   }
   score.assign(n, 0);
   for (size_t i = 0; i < n; ++i) score[i] = 100.0 * wilsonLower(liked[i], rated[i]);
-  rankFolders(score, rated, supers, rank);
+  rankFolders(score, rated, supers, rated, rank);
 }
 
 void computeBaseline() {

@@ -418,7 +418,7 @@
         <button class="sw" class:on={s.overPoints} aria-label={t('オーバーポイント')} onclick={() => config({ over_points: s.overPoints ? 0 : 1 })}><span class="knob"></span></button>
       </div>
       <div class="item">
-        <span class="label">{t('グループ')}<small>{t('連番の画像（p0, p1 … や 1, 2 …）を 1 枚に')}</small></span>
+        <span class="label">{t('グループ')}<small>{t('スワイプで連番の画像（p0, p1 … や 1, 2 …）を 1 枚に。ランキングとギャラリーはいつもまとめます')}</small></span>
         <button class="sw" class:on={s.groupWorks} aria-label={t('グループ')} onclick={() => config({ group_works: s.groupWorks ? 0 : 1 })}><span class="knob"></span></button>
       </div>
       <div class="item">

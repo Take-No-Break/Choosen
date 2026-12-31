@@ -16,7 +16,7 @@ struct Config {
   std::string ignore = ".*;__pycache__;node_modules";  // folder names skipped while scanning
   std::string backupDir;                             // optional second backup folder (another drive)
   double reviewShare = 0.1;                          // share of cards used for re-evaluation (0..1)
-  bool groupWorks = false;                           // one card per Pixiv work (<id>_p0, _p1, ...)
+  bool groupWorks = false;                           // one swipe card per work (<id>_p0, _p1, ...)
   bool swipeButtons = true;                          // Version 2: the round rating buttons on the card
   bool advanced = false;                             // settings show the detailed options
   bool throwSlow = false;                            // Fast: a throw counts at once; Slow: 0.5 s to redirect
@@ -81,7 +81,9 @@ void coreSetLoosePages(bool on);
 // Images of a saved photo folder that a subfolder limit of maxDepth would hide (for the settings
 // preview before saving).
 int coreHiddenBy(const std::string& rootPath, int maxDepth);
-std::string apiFolders(int64_t sinceMs = 0);  // sinceMs: compare ranks with this moment (0 = session start)
+// Folders rank by work, whatever the grouping setting. sinceMs: compare ranks with this moment (0 =
+// session start). box: the pictures of that 保存フォルダ alone, which count nowhere else (no comparison).
+std::string apiFolders(int64_t sinceMs = 0, int box = -1);
 bool exportRankingBackup(std::string& out);
 int importRankingBackup(const std::string& input);
 void finishRankingImport();  // at the start, before the journal is read

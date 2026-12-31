@@ -16,8 +16,8 @@ export interface Card {
   nL?: number; // how many likes it had (absent: none)
   nS?: number; // how many super likes
   kind?: string;
-  // a work's pages; grouping off, each page is its own card (perPage) and brings its own state, and
-  // `at` is this card's place among them
+  // a work's pages; grouping off, each page is rated on its own (perPage) and brings its own state,
+  // and `at` is this card's place among them
   pages?: { id: number; fp: string; name: string; rated?: boolean; p?: number; n?: number; last?: string }[];
   perPage?: boolean;
   at?: number;

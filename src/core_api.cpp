@@ -199,6 +199,12 @@ std::string itemJson(int i, const char* kind, int stateOf, const std::vector<int
   return o;
 }
 
+// The gallery lists works whatever the grouping setting, for a page that can turn through them (V3).
+// Grouping off, each page keeps its own rating, so a work shows its best page, whose rating
+// counts for it.
+static const std::vector<Work>& listed() { return loosePages ? groups : works; }
+static int coverOf(const Work& w) { return g_cfg.groupWorks ? w.pages[0] : leadOf(w); }
+
 // The card of any of a work's pages: the whole work (cover, the lead page's state, the pages).
 static std::string cardJson(int anyPage) {
   const int w = items[anyPage].work;
@@ -253,7 +259,7 @@ std::string apiState() {
   o += std::string(",\"groupWorks\":") + (g_cfg.groupWorks ? "true" : "false");
   o += std::string(",\"swipeButtons\":") + (g_cfg.swipeButtons ? "true" : "false");
   o += ",\"works\":" + std::to_string(works.size());
-  o += ",\"groupedCount\":" + std::to_string(groupedCount);
+  o += ",\"groupedCount\":" + std::to_string(groups.size());
   o += ",\"root\":" + jsonStr(g_cfg.root);
   o += ",\"moreRoots\":[";
   for (size_t i = 0; i < g_cfg.moreRoots.size(); ++i) o += (i ? "," : "") + jsonStr(g_cfg.moreRoots[i]);
@@ -300,8 +306,10 @@ std::string apiState() {
   return o;
 }
 
-std::string apiFolders(int64_t sinceMs) {
+std::string apiFolders(int64_t sinceMs, int box) {
   std::lock_guard<std::mutex> lk(mu);
+  if (box >= 0) loadBoxes();
+  const std::vector<Folder> saved = box >= 0 ? boxFolders(box) : std::vector<Folder>();
   if (baselineDirty) computeBaseline();
   // rank0/score0 = the comparison point: this session's start, or a moment in the past
   std::vector<int> rank0, rated0;
@@ -311,12 +319,17 @@ std::string apiFolders(int64_t sinceMs) {
   } else {
     ranksBefore(false, sessionTick0, rank0, score0, rated0);
   }
+  if (box >= 0) {  // no earlier ranks to compare with
+    rank0.assign(folders.size(), 0);
+    rated0.assign(folders.size(), 0);
+    score0.assign(folders.size(), 0);
+  }
   std::string o;
   o.reserve(folders.size() * 180);
   o += "{\"artistDepth\":" + std::to_string(g_cfg.artistDepth) + ",\"since\":" + std::to_string(sinceMs) +
        ",\"folders\":[";
   for (size_t i = 0; i < folders.size(); ++i) {
-    const Folder& f = folders[i];
+    const Folder& f = box >= 0 ? saved[i] : folders[i];
     if (i) o += ',';
     o += "{\"path\":" + jsonStr(f.path) + ",\"name\":" + jsonStr(f.name) + ",\"depth\":" + std::to_string(f.depth) +
          ",\"total\":" + std::to_string(f.total) + ",\"images\":" + std::to_string(f.images) +
@@ -407,17 +420,20 @@ std::string apiItems(const std::string& filter, const std::string& scope, const 
   std::vector<Card> cards;
   std::vector<std::vector<int>> archived;
   if (filter == "archived") {
-    archived = archivedGroups(m);
+    archived = archivedGroups(m, g_cfg.groupWorks || loosePages);
     if (box >= 0)
       archived.erase(std::remove_if(archived.begin(), archived.end(),
                                     [&](const std::vector<int>& g) { return boxIdOf(items[g[0]]) != box; }),
                      archived.end());
-    for (auto& g : archived) cards.push_back({g[0], g[0], &g});
+    for (auto& g : archived) {
+      const Work W{-1, g, {}};
+      cards.push_back({coverOf(W), leadOf(W), &g});
+    }
   } else {
-    for (const Work& W : works) {
+    for (const Work& W : listed()) {
       if ((size_t)W.folder >= m.size() || !m[W.folder]) continue;
       const int l = leadOf(W);
-      if (cardMatches(filter, items[l])) cards.push_back({W.pages[0], l, W.shown()});
+      if (cardMatches(filter, items[l])) cards.push_back({coverOf(W), l, W.shown()});
     }
   }
   auto S = [&](const Card& c) -> const Item& { return items[c.lead]; };
@@ -496,14 +512,14 @@ std::string apiFolderCards(const std::string& filter, const std::string& scope, 
     int64_t bestMs = 0;
   };
   std::vector<Acc> acc(folders.size());
-  for (const Work& W : works) {
+  for (const Work& W : listed()) {
     if ((size_t)W.folder >= m.size() || !m[W.folder] || (size_t)artist[W.folder] >= acc.size()) continue;
     const Item& it = items[leadOf(W)];
     if (!cardMatches(filter, it)) continue;
     Acc& a = acc[artist[W.folder]];
     a.count++;
     if (a.cover < 0 || it.p > a.bestP || (it.p == a.bestP && it.lastMs > a.bestMs))
-      a.cover = W.pages[0], a.bestP = it.p, a.bestMs = it.lastMs;
+      a.cover = coverOf(W), a.bestP = it.p, a.bestMs = it.lastMs;
   }
   std::vector<int> list;
   for (int f = 0; f < (int)folders.size(); ++f)
@@ -877,19 +893,20 @@ std::string apiPicks(const std::string& hidden) {
   }
   std::string o = "{\"items\":[";
   bool first = true;
-  std::unordered_set<int> shown;  // works: two pages picked while ungrouped are one card once grouped
+  std::unordered_set<int> shown;  // works: two pages picked while ungrouped are one card
   for (auto p = picks.rbegin(); p != picks.rend(); ++p) {
     auto f = byFp.find(p->first);
     if (f == byFp.end() || (size_t)f->second >= items.size()) continue;
     const Item& item = items[f->second];
     if (!item.present) continue;  // moved or deleted: kept, not shown
     if (!hidden.empty() && ((size_t)item.folder >= visible.size() || !visible[item.folder])) continue;
-    const int w = item.work;
-    if (w >= 0 && (size_t)w >= works.size()) continue;
+    const int w = loosePages ? item.group : item.work;
     if (w >= 0 && !shown.insert(w).second) continue;
     if (!first) o += ',';
     first = false;
-    o += cardJson(f->second);  // a work with its pages, as in the gallery
+    // a work with its pages, as in the gallery; grouping off, the page that was picked
+    if (w >= 0 && !g_cfg.groupWorks) o += itemJson(f->second, "", -1, listed()[w].shown());
+    else o += cardJson(f->second);
   }
   return o + "]}";
 }
@@ -905,11 +922,11 @@ std::string apiPick(const std::string& fpHex, bool add, int& status) {
   // a work is one pick, as it is listed: any of its saved pages stands for it (pages picked while
   // ungrouped), so adding the cover adds nothing more and taking it out takes them all out
   auto f = byFp.find(fp);
-  const int w = f != byFp.end() ? items[f->second].work : -1;
+  const int w = f != byFp.end() ? items[f->second].group : -1;
   auto same = [&](const std::pair<uint64_t, int64_t>& p) {
     if (p.first == fp) return true;
     auto g = byFp.find(p.first);
-    return w >= 0 && g != byFp.end() && items[g->second].work == w;
+    return w >= 0 && g != byFp.end() && items[g->second].group == w;
   };
   const bool picked = std::any_of(picks.begin(), picks.end(), same);
   if (add && !picked) picks.push_back({fp, nowMs()});
@@ -926,7 +943,7 @@ std::string apiBoxes() {
   std::lock_guard<std::mutex> lk(mu);
   loadBoxes();
   std::unordered_map<int, int> n;
-  for (auto& g : archivedGroups(std::vector<char>(folders.size(), 1))) n[boxIdOf(items[g[0]])]++;
+  for (auto& g : archivedGroups(std::vector<char>(folders.size(), 1), g_cfg.groupWorks || loosePages)) n[boxIdOf(items[g[0]])]++;
   std::string o = "{\"last\":" + std::to_string(findBox(boxes, lastBox) ? lastBox : 0) + ",\"boxes\":[";
   for (const auto& [id, name] : boxes.list)
     o += (id ? "," : "") + ("{\"id\":" + std::to_string(id)) + ",\"name\":" + jsonStr(name) + ",\"n\":" + std::to_string(n[id]) + "}";

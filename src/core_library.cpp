@@ -209,53 +209,41 @@ bool workPage(const std::string& name, std::string& key, int& page) {
 }
 
 void rebuildWorks() {
-  works.clear();
+  groups.clear();
   std::unordered_map<std::string, int> byKey;
-  std::unordered_set<std::string> keys;
-  std::unordered_map<std::string, std::vector<int>> loose;  // grouping off: each work's pages
-  groupedCount = 0;
   for (int i = 0; i < (int)items.size(); ++i) {
     Item& it = items[i];
-    it.work = -1;
+    it.work = it.group = -1;
     it.page = 0;
     if (!it.present || it.folder < 0 || it.archived) continue;  // archived images form no card
-    size_t s = it.rel.rfind('/');
-    std::string name = s == std::string::npos ? it.rel : it.rel.substr(s + 1), key;
+    std::string key;
     int page = 0;
-    int w;
-    const bool pix = workPage(name, key, page);
-    if (!pix || keys.insert(std::to_string(it.folder) + "|" + key).second) groupedCount++;
-    if (g_cfg.groupWorks && pix) {
-      auto f = byKey.find(std::to_string(it.folder) + "|" + key);
-      if (f == byKey.end()) {
-        w = (int)works.size();
-        works.push_back({it.folder, {}});
-        byKey[std::to_string(it.folder) + "|" + key] = w;
-      } else {
-        w = f->second;
-      }
+    it.group = (int)groups.size();
+    if (workPage(baseName(it.rel), key, page)) {
       it.page = page;
-    } else {
-      w = (int)works.size();
-      works.push_back({it.folder, {}});
-      if (pix) {
-        it.page = page;
-        loose[std::to_string(it.folder) + "|" + key].push_back(i);
-      }
+      it.group = byKey.try_emplace(std::to_string(it.folder) + "|" + key, it.group).first->second;
     }
-    it.work = w;
-    works[w].pages.push_back(i);
+    if (it.group == (int)groups.size()) groups.push_back({it.folder, {}});
+    groups[it.group].pages.push_back(i);
   }
-  auto byPage = [](int a, int b) {
-    if (items[a].page != items[b].page) return items[a].page < items[b].page;
-    return pageNameLess(items[a].rel, items[b].rel);
-  };
-  for (auto& w : works) std::sort(w.pages.begin(), w.pages.end(), byPage);
-  // grouping off: every image is its own card, and the card can still turn through its work's pages
-  for (auto& [k, set] : loose) {
-    if (set.size() < 2) continue;
-    std::sort(set.begin(), set.end(), byPage);
-    for (int i : set) works[items[i].work].turn = set;
+  for (auto& w : groups)
+    std::sort(w.pages.begin(), w.pages.end(), [](int a, int b) {
+      if (items[a].page != items[b].page) return items[a].page < items[b].page;
+      return pageNameLess(items[a].rel, items[b].rel);
+    });
+  // the cards of the swipe screen: the works, or (grouping off) every image on its own, which can
+  // still turn through its work's pages
+  if (g_cfg.groupWorks) {
+    works = groups;
+    for (Item& it : items) it.work = it.group;
+    return;
+  }
+  works.clear();
+  for (int i = 0; i < (int)items.size(); ++i) {
+    if (items[i].group < 0) continue;
+    items[i].work = (int)works.size();
+    const auto& all = groups[items[i].group].pages;
+    works.push_back({items[i].folder, {i}, all.size() > 1 ? all : std::vector<int>()});
   }
 }
 
@@ -805,41 +793,41 @@ std::vector<int> artistFolders() {
   return artist;
 }
 
-// Archived images are not part of any work, so the archive view groups them itself (by Pixiv
-// work when grouping is on) to show and restore a whole work as one card. Pages that lie in
-// different 保存フォルダ are a card in each.
-std::vector<std::vector<int>> archivedGroups(const std::vector<char>& inScope) {
-  std::vector<std::vector<int>> groups;
+// Archived images are not part of any work, so the archive view groups them itself (by work when
+// `grouped`) to show a whole work as one card. Pages that lie in different 保存フォルダ are a card in each.
+std::vector<std::vector<int>> archivedGroups(const std::vector<char>& inScope, bool grouped) {
+  std::vector<std::vector<int>> out;
   std::unordered_map<std::string, size_t> byKey;
   for (int i = 0; i < (int)items.size(); ++i) {
     Item& it = items[i];
     if (!it.present || !it.archived || it.folder < 0 || !inScope[it.folder]) continue;
     std::string key;
     int page = 0;
-    if (g_cfg.groupWorks && workPage(baseName(it.rel), key, page)) {
+    if (grouped && workPage(baseName(it.rel), key, page)) {
       it.page = page;
       key = std::to_string(it.folder) + "|" + std::to_string(boxIdOf(it)) + "|" + key;
       auto f = byKey.find(key);
       if (f != byKey.end()) {
-        groups[f->second].push_back(i);
+        out[f->second].push_back(i);
         continue;
       }
-      byKey[key] = groups.size();
+      byKey[key] = out.size();
     }
-    groups.push_back({i});
+    out.push_back({i});
   }
-  for (auto& g : groups)
+  for (auto& g : out)
     std::sort(g.begin(), g.end(), [](int a, int b) {
       if (items[a].page != items[b].page) return items[a].page < items[b].page;
       return pageNameLess(items[a].rel, items[b].rel);
     });
-  return groups;
+  return out;
 }
 
-// The pages archived together with this one, in one folder (itself alone if it is not archived).
+// The pages restored or moved with this one, in one folder (itself alone if it is not archived, or
+// with grouping off: a rating then goes to one page).
 std::vector<int> archivedWith(int i) {
   if (items[i].archived)
-    for (auto& g : archivedGroups(std::vector<char>(folders.size(), 1)))
+    for (auto& g : archivedGroups(std::vector<char>(folders.size(), 1), g_cfg.groupWorks))
       if (std::find(g.begin(), g.end(), i) != g.end()) return g;
   return {i};
 }

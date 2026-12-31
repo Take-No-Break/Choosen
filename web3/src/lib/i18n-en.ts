@@ -12,7 +12,7 @@ export const EN: Dict = {
   'いいね§rank': 'Likes',
   '評価件数で補正した好評率。星も好評に含みます。': 'Like rate adjusted for the number of ratings. Stars count as likes.',
   '標準点から見送り1件につき1点引きます。': 'Each pass subtracts one point from the standard score.',
-  'いいね67点、星86点の合計。作品ごとに最新の評価を使います。': '67 per like, 86 per star. Only the latest rating per work counts.',
+  'いいね67点、星86点の合計。何ページの作品でも 1 票で、いちばん良いページの評価を使います。': '67 per like, 86 per star. A work is one vote however many pages it has, by its best page.',
   '星を付けた作品が多い順です。': 'Most starred works first.',
   '星を含むいいねの数が多い順です。': 'Most likes first, including stars.',
   'ランキングに戻る': 'Back to ranking',
@@ -432,7 +432,12 @@ export const EN: Dict = {
   '追加': 'Add',
   '追加できませんでした': 'Could not add',
   '速度': 'Speed',
-  '連番の画像（p0, p1 … や 1, 2 …）を 1 枚に': 'Count numbered pictures (p0, p1 … or 1, 2 …) as one',
+  'スワイプで連番の画像（p0, p1 … や 1, 2 …）を 1 枚に。ランキングとギャラリーはいつもまとめます':
+    'Swipe numbered pictures (p0, p1 … or 1, 2 …) as one. The ranking and the gallery always count them as one',
+  '「{0}」に保存した写真だけの順位です。':
+    'Only the pictures saved in “{0}”.',
+  'このフォルダに保存した写真はまだありません。':
+    'No pictures are saved in this folder yet.',
   '連続日数': 'Day streak',
   '週ごとのスワイプ': 'Swipes per week',
   '選べませんでした。もう一度お試しください。': 'Could not choose it. Please try again.',

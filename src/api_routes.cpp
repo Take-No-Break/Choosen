@@ -59,7 +59,7 @@ bool apiRoute(const ApiCall& q, int& status, std::string& body) {
     return true;
   }
   if (p == "/api/folders") {
-    body = apiFolders(std::strtoll(q.param("since", "0").c_str(), nullptr, 10));
+    body = apiFolders(std::strtoll(q.param("since", "0").c_str(), nullptr, 10), q.paramInt("box", -1));
     return true;
   }
   if (p == "/api/stats") {

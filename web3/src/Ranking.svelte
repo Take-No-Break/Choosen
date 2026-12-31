@@ -3,17 +3,18 @@
   // The folder ranking: one row per folder at the ranking level, best first, each with its four
   // best images. Rows slide in once; the images of a row load when it comes into view (two at a
   // time) and are kept. A row opens its folder in the gallery. A long press selects rows (then a tap
-  // adds or removes one) for サブフォルダに分ける. (統計 is hidden for now; Stats.svelte keeps it.)
+  // adds or removes one) for サブフォルダに分ける. The box button shows the ranking of one 保存フォルダ alone. (統計 is hidden for now; Stats.svelte keeps it.)
   import { getJ, thumbUrl, IOS, type Card, type State } from './lib/api';
   import { svg } from './ui/icons';
   import { longpress } from './lib/longpress';
   import { rankFolders, type RankMode } from './lib/ranking';
   import { rankingFolderKey } from './lib/rankingPrefs';
   import { visibility } from './lib/visibility.svelte';
+  import { boxName, openBoxes } from './lib/boxes.svelte';
   import Corner from './Corner.svelte';
   import SortSheet from './SortSheet.svelte';
 
-  let { st, active, onopen }: { st: State; active: boolean; onopen: (f: { path: string; name: string }) => void } = $props();
+  let { st, active, onopen }: { st: State; active: boolean; onopen: (f: { path: string; name: string; box?: number }) => void } = $props();
 
   interface Row {
     path: string;
@@ -32,6 +33,7 @@
   let rows: Row[] = $state.raw([]);
   let query = $state('');
   let shownVersion = -1;
+  let box = $state(-1); // the 保存フォルダ whose pictures are ranked (-1: the library)
   let previews: Record<string, Card[]> = $state({});
   const asked = new Set<string>();
   const waiting: string[] = [];
@@ -40,7 +42,7 @@
   const modes: { id: RankMode; label: string; hint: string }[] = [
     { id: 'standard', label: t('標準§rank'), hint: t('評価件数で補正した好評率。星も好評に含みます。') },
     { id: 'net', label: t('減点§rank'), hint: t('標準点から見送り1件につき1点引きます。') },
-    { id: 'volume', label: t('累計§rank'), hint: t('いいね67点、星86点の合計。作品ごとに最新の評価を使います。') },
+    { id: 'volume', label: t('累計§rank'), hint: t('いいね67点、星86点の合計。何ページの作品でも 1 票で、いちばん良いページの評価を使います。') },
     { id: 'stars', label: t('星の数§rank'), hint: t('星を付けた作品が多い順です。') },
     { id: 'likes', label: t('いいね§rank'), hint: t('星を含むいいねの数が多い順です。') },
   ];
@@ -67,10 +69,23 @@
     list.scrollTop = 0;
   }
 
+  function showBoxes() {
+    openBoxes(box, t('ランキングに戻る'), (id) => {
+      box = id;
+      rows = [];
+      previews = {};
+      sel = new Set();
+      list.scrollTop = 0;
+      load();
+    });
+  }
+
   async function load() {
     shownVersion = st.version;
+    const of = box;
     try {
-      const r = await getJ<{ folders: Row[] }>('/api/folders');
+      const r = await getJ<{ folders: Row[] }>('/api/folders', of < 0 ? {} : { box: of });
+      if (of !== box) return; // another one was chosen meanwhile
       rows = r.folders;
       asked.clear(); // new ratings: rows on screen ask again
     } catch {
@@ -92,8 +107,9 @@
     while (running < 2 && waiting.length) {
       const path = waiting.shift()!;
       running++;
+      const of = box;
       best(path)
-        .then((c) => (previews = { ...previews, [path]: c }))
+        .then((c) => of === box && (previews = { ...previews, [path]: c }))
         .catch(() => asked.delete(path))
         .finally(() => {
           running--;
@@ -120,6 +136,8 @@
     const scope = topPaths.has(path) ? path + '/' : path;
     const get = (filter: string) =>
       getJ<{ items: Card[] }>('/api/items', { filter, scope, sort: 'score', limit: fit, offset: 0 }).then((r) => r.items);
+    if (box >= 0)
+      return getJ<{ items: Card[] }>('/api/items', { filter: 'archived', box, scope, sort: 'score', limit: fit, offset: 0 }).then((r) => r.items);
     // its liked pictures first, then the rest of the folder by score until the strip is full
     const liked = await get('liked');
     if (liked.length >= fit) return liked;
@@ -183,6 +201,9 @@
   </div>
   <div class="bar">
     <span class="search">{@html svg('folder', 16)}<input bind:value={query} placeholder={t('フォルダ名')} /></span>
+    <button class="hidden-toggle box" aria-pressed={box >= 0} title={t('保存フォルダ')} onclick={showBoxes}>
+      {@html svg('archive', 18)}{#if box >= 0}<span class="lbl">{boxName(box)}</span>{/if}
+    </button>
     <span class="count num">{shown.length}</span>
     <button class="hidden-toggle" aria-pressed={hiddenOnly} onclick={switchList}
       title={hiddenOnly ? t('ランキングに戻る') : t('非表示のフォルダを見る')}>
@@ -196,7 +217,7 @@
       <button data-mode={item.id} aria-pressed={mode === item.id} onclick={() => changeMode(item.id)}>{item.label}</button>
     {/each}
   </div>
-  <div class="hint" aria-live="polite">{hiddenOnly ? t('非表示のフォルダです。目のボタンで元に戻せます。') : modes.find(x => x.id === mode)?.hint}</div>
+  <div class="hint" aria-live="polite">{hiddenOnly ? t('非表示のフォルダです。目のボタンで元に戻せます。') : (box >= 0 ? t('「{0}」に保存した写真だけの順位です。', boxName(box)) + ' ' : '') + modes.find(x => x.id === mode)?.hint}</div>
   <div class="list" bind:this={list} onscroll={onScroll}>
     {#each shown as r, i (r.path)}
       {@const m = medal(r.rank)}
@@ -209,9 +230,9 @@
           style:--m={m || 'transparent'}
           style:--d={`${Math.min(i, 12) * 30}ms`}
           use:visible={r.path}
-          use:longpress={{ onlong: () => !hiddenOnly && !sel.has(r.path) && pick(r.path) }}
+          use:longpress={{ onlong: () => !hiddenOnly && box < 0 && !sel.has(r.path) && pick(r.path) }}
           disabled={hiddenOnly}
-          onclick={() => (sel.size ? pick(r.path) : onopen({ path: r.depth === 0 ? r.path + '/' : r.path, name: r.name }))}
+          onclick={() => (sel.size ? pick(r.path) : onopen({ path: r.depth === 0 ? r.path + '/' : r.path, name: r.name, ...(box >= 0 ? { box } : {}) }))}
         >
           {#if sel.size}<span class="tick" class:on={sel.has(r.path)}>{#if sel.has(r.path)}{@html svg('check', 14)}{/if}</span>{/if}
           <span class="rank num" class:medal={!!m}>{r.rank}</span>
@@ -220,6 +241,7 @@
             <span class="stats num">
               <span style:color="var(--like)">{@html svg('heart', 13)}</span>{r.liked}
               <span style:color="var(--super)">{@html svg('star', 13)}</span>{r.supers ?? 0}
+              {#if box >= 0}<span>{@html svg('archive', 13)}</span>{r.total}{/if}
               {#if move}<span class:up={move > 0} class:down={move < 0}>{move > 0 ? `▲${move}` : `▼${-move}`}</span>{/if}
             </span>
           </span>
@@ -230,7 +252,7 @@
               {#each Array.from({ length: Math.min(fit, 8) }, (_, k) => k) as k (k)}<span class="ph"></span>{/each}
             {/each}
           </span>
-          <span class="score num" style:color={m || 'var(--text)'}>{mode === 'net' || mode === 'standard' ? r.score.toFixed(1) : r.score}</span>
+          <span class="score num" style:color={m || 'var(--text)'}>{!r.rated ? '–' : mode === 'net' || mode === 'standard' ? r.score.toFixed(1) : r.score}</span>
         </button>
         {#if !sel.size}
           <button class="eye" onclick={() => toggleFolder(r)}
@@ -240,7 +262,7 @@
         {/if}
       </div>
     {:else}
-      <p class="empty">{query ? t('一致するフォルダがありません。') : hiddenOnly ? t('非表示のフォルダはありません。') : concealed.length ? t('すべて非表示です。右上から戻せます。') : t('作品を評価すると、ここに順位が表示されます。')}</p>
+      <p class="empty">{query ? t('一致するフォルダがありません。') : hiddenOnly ? t('非表示のフォルダはありません。') : concealed.length ? t('すべて非表示です。右上から戻せます。') : box >= 0 ? t('このフォルダに保存した写真はまだありません。') : t('作品を評価すると、ここに順位が表示されます。')}</p>
     {/each}
   </div>
   {#if sel.size}
@@ -353,6 +375,9 @@
   }
   .modes button { flex: 1 0 auto; white-space: nowrap; }
   .hidden-toggle { flex: none; padding: 0 8px; }
+  .hidden-toggle.box { flex: 0 1 auto; min-width: 34px; max-width: 45%; }
+  .hidden-toggle.box :global(svg) { flex: none; }
+  .hidden-toggle.box .lbl { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .eye:hover, .hidden-toggle:hover { background: var(--surface-2); color: var(--text); }
   .ranking button[aria-pressed=true] { background: var(--accent); color: var(--on-accent); }
   .hint, .empty { color: var(--muted); font-size: 12px; padding: 7px 18px 5px; }

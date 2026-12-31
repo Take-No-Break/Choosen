@@ -12,7 +12,7 @@ export const PT: Dict = {
   'いいね§rank': 'Curtidas',
   '評価件数で補正した好評率。星も好評に含みます。': 'Taxa de curtidas ajustada pelo número de avaliações. Inclui estrelas.',
   '標準点から見送り1件につき1点引きます。': 'Cada obra pulada tira um ponto da nota padrão.',
-  'いいね67点、星86点の合計。作品ごとに最新の評価を使います。': '67 por curtida, 86 por estrela. Vale a última avaliação de cada obra.',
+  'いいね67点、星86点の合計。何ページの作品でも 1 票で、いちばん良いページの評価を使います。': '67 por curtida, 86 por estrela. Cada obra é um voto, com quantas páginas tiver, pela melhor página.',
   '星を付けた作品が多い順です。': 'Mais obras com estrela primeiro.',
   '星を含むいいねの数が多い順です。': 'Mais curtidas primeiro, incluindo estrelas.',
   'ランキングに戻る': 'Voltar ao ranking',
@@ -437,7 +437,12 @@ export const PT: Dict = {
   '追加': 'Adicionar',
   '追加できませんでした': 'Não foi possível adicionar',
   '速度': 'Velocidade',
-  '連番の画像（p0, p1 … や 1, 2 …）を 1 枚に': 'Contar fotos numeradas (p0, p1 … ou 1, 2 …) como uma',
+  'スワイプで連番の画像（p0, p1 … や 1, 2 …）を 1 枚に。ランキングとギャラリーはいつもまとめます':
+    'Deslizar fotos numeradas (p0, p1 … ou 1, 2 …) como uma. O ranking e a galeria sempre contam como uma',
+  '「{0}」に保存した写真だけの順位です。':
+    'Só as fotos salvas em “{0}”.',
+  'このフォルダに保存した写真はまだありません。':
+    'Ainda não há fotos salvas nesta pasta.',
   '連続日数': 'Dias seguidos',
   '週ごとのスワイプ': 'Swipes por semana',
   '選べませんでした。もう一度お試しください。': 'Não foi possível escolher. Tente de novo.',

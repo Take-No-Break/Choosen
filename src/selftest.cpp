@@ -127,6 +127,12 @@ void restart() {
   coreScanSync();
 }
 
+// how many cards the swipe screen has in a folder
+int swipeCards(const std::string& scope) {
+  const std::string r = apiNext(scope, "", "", 1);
+  return atoi(r.c_str() + r.rfind("\"total\":") + 8);
+}
+
 void setGroup(int on) {
   ConfigPatch c;
   c.groupWorks = on;
@@ -145,25 +151,25 @@ int selftest() {
 
   uint32_t seed = 1;
   auto put = [&](const wchar_t* rel, size_t size) { writeRandom(lib + L"\\" + rel, size, seed++); };
-  put(L"A (1)\\a1.jpg", 20000);
-  put(L"A (1)\\a2.jpg", 5000);  // smaller than one fingerprint chunk
-  put(L"A (1)\\a3.png", 30000);
-  put(L"A (1)\\a4.jpg", 12000);
-  put(L"A (1)\\a5.jpg", 9000);
-  put(L"A (1)\\a6.jpg", 40000);
-  CopyFileW((lib + L"\\A (1)\\a1.jpg").c_str(), (lib + L"\\A (1)\\dup.jpg").c_str(), FALSE);
+  put(L"A (1)\\a1x.jpg", 20000);
+  put(L"A (1)\\a2x.jpg", 5000);  // smaller than one fingerprint chunk
+  put(L"A (1)\\a3x.png", 30000);
+  put(L"A (1)\\a4x.jpg", 12000);
+  put(L"A (1)\\a5x.jpg", 9000);
+  put(L"A (1)\\a6x.jpg", 40000);
+  CopyFileW((lib + L"\\A (1)\\a1x.jpg").c_str(), (lib + L"\\A (1)\\dup.jpg").c_str(), FALSE);
   writeFileAtomic(lib + L"\\A (1)\\notes.txt", "not an image");
-  put(L"B (2)\\b1.png", 15000);
-  put(L"B (2)\\b2.jpg", 16000);
-  put(L"B (2)\\b3.jpg", 17000);
-  put(L"B (2)\\b4.jpg", 18000);
-  put(L"C (3)\\sub\\c1.jpg", 11000);
-  put(L"C (3)\\sub\\c2.jpg", 11500);
-  put(L"C (3)\\sub\\c3.jpg", 11700);
+  put(L"B (2)\\b1x.png", 15000);
+  put(L"B (2)\\b2x.jpg", 16000);
+  put(L"B (2)\\b3x.jpg", 17000);
+  put(L"B (2)\\b4x.jpg", 18000);
+  put(L"C (3)\\sub\\c1x.jpg", 11000);
+  put(L"C (3)\\sub\\c2x.jpg", 11500);
+  put(L"C (3)\\sub\\c3x.jpg", 11700);
   put(L"top.jpg", 8000);
   put(L".venv\\pkg\\x.jpg", 3000);
   put(L"__pycache__\\y.png", 3000);
-  put(L"みどり (4)\\m1.jpg", 9100);
+  put(L"みどり (4)\\m1x.jpg", 9100);
 
   say("== scan");
   restart();
@@ -174,15 +180,15 @@ int selftest() {
   CHECK(folder("C (3)/sub").total == 3 && folder("C (3)/sub").depth == 2, "C/sub");
   CHECK(folder("みどり (4)").total == 1, "unicode folder");
   CHECK(!item(".venv/pkg/x.jpg").present && !item("__pycache__/y.png").present, "ignored folders were indexed");
-  CHECK(item("A (1)/a1.jpg").present != item("A (1)/dup.jpg").present, "exactly one of two identical files is indexed");
+  CHECK(item("A (1)/a1x.jpg").present != item("A (1)/dup.jpg").present, "exactly one of two identical files is indexed");
 
   say("== rating and scheduling");
-  CHECK(rate("A (1)/a2.jpg", 'L', "c1").status == 200, "like");
-  CHECK(rate("A (1)/a3.png", 'D', "c2").status == 200, "pass");
-  CHECK(rate("B (2)/b1.png", 'S', "c3").status == 200, "super");
-  CHECK(rate("C (3)/sub/c1.jpg", 'D', "c4").status == 200, "pass in subfolder");
+  CHECK(rate("A (1)/a2x.jpg", 'L', "c1").status == 200, "like");
+  CHECK(rate("A (1)/a3x.png", 'D', "c2").status == 200, "pass");
+  CHECK(rate("B (2)/b1x.png", 'S', "c3").status == 200, "super");
+  CHECK(rate("C (3)/sub/c1x.jpg", 'D', "c4").status == 200, "pass in subfolder");
   CHECK(rate("top.jpg", 'L', "c5").status == 200, "like at root level");
-  DebugItem a2 = item("A (1)/a2.jpg"), a3 = item("A (1)/a3.png"), b1 = item("B (2)/b1.png");
+  DebugItem a2 = item("A (1)/a2x.jpg"), a3 = item("A (1)/a3x.png"), b1 = item("B (2)/b1x.png");
   CHECK(a3.S > b1.S && b1.S > a2.S, "stability pass > super > like: %.2f %.2f %.2f", a3.S, b1.S, a2.S);
   CHECK(a3.dueIn > a2.dueIn, "a pass comes back later than a like: %lld vs %lld", (long long)a3.dueIn, (long long)a2.dueIn);
   CHECK(a2.dueIn > 250 && a2.dueIn < 500, "first like interval ~375 cards: %lld", (long long)a2.dueIn);
@@ -193,10 +199,10 @@ int selftest() {
   CHECK(folder("B (2)").rank == 1, "super-liked folder ranks first (rank %d)", folder("B (2)").rank);
 
   say("== retries, corrections and validation");
-  Rated again = rate("A (1)/a2.jpg", 'L', "c1");
-  CHECK(has(again.body, "\"duplicate\":true") && item("A (1)/a2.jpg").events == 1, "a retried POST must not add a rating");
-  CHECK(rate("A (1)/a2.jpg", 'D', "c6", "c1").status == 200, "correction");
-  a2 = item("A (1)/a2.jpg");
+  Rated again = rate("A (1)/a2x.jpg", 'L', "c1");
+  CHECK(has(again.body, "\"duplicate\":true") && item("A (1)/a2x.jpg").events == 1, "a retried POST must not add a rating");
+  CHECK(rate("A (1)/a2x.jpg", 'D', "c6", "c1").status == 200, "correction");
+  a2 = item("A (1)/a2x.jpg");
   CHECK(a2.events == 1 && a2.last == 'D' && a2.p == 0.0, "correction replaced the like: events %d last %c", a2.events,
         a2.last ? a2.last : '-');
   {
@@ -205,51 +211,51 @@ int selftest() {
   }
   {
     // a rating from before ids (no cid): named by its tick, and corrected by it
-    const int e0 = item("A (1)/a3.png").events;
-    CHECK(rate("A (1)/a3.png", 'L', "").status == 200, "a rating without an id");
-    const std::string h = apiHistory(item("A (1)/a3.png").id, "");
+    const int e0 = item("A (1)/a3x.png").events;
+    CHECK(rate("A (1)/a3x.png", 'L', "").status == 200, "a rating without an id");
+    const std::string h = apiHistory(item("A (1)/a3x.png").id, "");
     const size_t at = h.rfind("\"ref\":\"tick-");
     CHECK(at != std::string::npos, "an old rating is named by its tick: %s", h.c_str());
     const std::string ref = at == std::string::npos ? "" : h.substr(at + 7, h.find('"', at + 7) - (at + 7));
-    CHECK(rate("A (1)/a3.png", 'S', "c-legacy", ref).status == 200, "correcting it by its tick");
-    DebugItem a3 = item("A (1)/a3.png");
+    CHECK(rate("A (1)/a3x.png", 'S', "c-legacy", ref).status == 200, "correcting it by its tick");
+    DebugItem a3 = item("A (1)/a3x.png");
     CHECK(a3.events == e0 + 1 && a3.last == 'S', "the old rating was replaced, not added to: events %d (want %d), last %c",
           a3.events, e0 + 1, a3.last ? a3.last : '-');
-    CHECK(rate("A (1)/a3.png", 'L', "c-other", "tick-999999").status == 200 && item("A (1)/a3.png").events == e0 + 2,
+    CHECK(rate("A (1)/a3x.png", 'L', "c-other", "tick-999999").status == 200 && item("A (1)/a3x.png").events == e0 + 2,
           "a tick that is not this picture's replaces nothing");
     // "latest": the newest rating when the request is applied, so two quick corrections chain
-    CHECK(rate("A (1)/a3.png", 'S', "c-latest1", "latest").status == 200 && rate("A (1)/a3.png", 'D', "c-latest2", "latest").status == 200,
+    CHECK(rate("A (1)/a3x.png", 'S', "c-latest1", "latest").status == 200 && rate("A (1)/a3x.png", 'D', "c-latest2", "latest").status == 200,
           "two corrections of the latest rating");
-    DebugItem z = item("A (1)/a3.png");
+    DebugItem z = item("A (1)/a3x.png");
     CHECK(z.events == e0 + 2 && z.last == 'D', "each replaced the newest one: events %d (want %d), last %c", z.events, e0 + 2,
           z.last ? z.last : '-');
-    CHECK(has(rate("A (1)/a3.png", 'D', "c-latest2", "latest").body, "\"duplicate\":true") && item("A (1)/a3.png").events == e0 + 2,
+    CHECK(has(rate("A (1)/a3x.png", 'D', "c-latest2", "latest").body, "\"duplicate\":true") && item("A (1)/a3x.png").events == e0 + 2,
           "a retried correction is not applied twice");
     // two devices correct the same picture at once: the second starts while the first is being
     // written to the journal, and must not pick the same rating to replace
     static std::thread* second = nullptr;
     coreDebugJournalHook([] {
       coreDebugJournalHook(nullptr);  // only the first write waits
-      second = new std::thread([] { rate("A (1)/a3.png", 'L', "c-race2", "latest"); });
+      second = new std::thread([] { rate("A (1)/a3x.png", 'L', "c-race2", "latest"); });
       std::this_thread::sleep_for(std::chrono::milliseconds(150));  // the second is under way meanwhile
     });
-    const Rated first = rate("A (1)/a3.png", 'S', "c-race1", "latest");
+    const Rated first = rate("A (1)/a3x.png", 'S', "c-race1", "latest");
     if (second) second->join();
     delete second;
     second = nullptr;
     coreDebugJournalHook(nullptr);
-    DebugItem race = item("A (1)/a3.png");
+    DebugItem race = item("A (1)/a3x.png");
     CHECK(first.status == 200 && race.events == e0 + 2 && race.last == 'L',
           "concurrent corrections of the latest rating replace one another: events %d (want %d), last %c", race.events,
           e0 + 2, race.last ? race.last : '-');
   }
-  CHECK(rate("A (1)/a4.jpg", 'L', "c7", "no-such-cid").status == 200 && item("A (1)/a4.jpg").events == 1,
+  CHECK(rate("A (1)/a4x.jpg", 'L', "c7", "no-such-cid").status == 200 && item("A (1)/a4x.jpg").events == 1,
         "correcting an unknown rating just adds the new one");
   {
-    DebugItem b2 = item("B (2)/b2.jpg"), a5 = item("A (1)/a5.jpg");
+    DebugItem b2 = item("B (2)/b2x.jpg"), a5 = item("A (1)/a5x.jpg");
     int st = 200;
     apiRate(b2.id, a5.fp, 'L', "c8", "", st);  // stale id, correct fingerprint
-    CHECK(st == 200 && item("A (1)/a5.jpg").events == 1 && item("B (2)/b2.jpg").events == 0,
+    CHECK(st == 200 && item("A (1)/a5x.jpg").events == 1 && item("B (2)/b2x.jpg").events == 0,
           "the fingerprint decides which photo is rated, not the id");
     st = 200;
     apiRate(b2.id, "0123456789abcdef", 'L', "c9", "", st);
@@ -261,25 +267,25 @@ int selftest() {
     apiRate(b2.id, b2.fp, 'Q', "c10", "", st);
     CHECK(st == 400, "unknown action rejected");
   }
-  CHECK(rate("A (1)/a5.jpg", 'D', "c11").status == 200, "re-rate right away");
-  CHECK(item("A (1)/a5.jpg").S < 2.6, "an early re-rating barely grows the interval: S = %.2f", item("A (1)/a5.jpg").S);
+  CHECK(rate("A (1)/a5x.jpg", 'D', "c11").status == 200, "re-rate right away");
+  CHECK(item("A (1)/a5x.jpg").S < 2.6, "an early re-rating barely grows the interval: S = %.2f", item("A (1)/a5x.jpg").S);
   {
     double before = folder("B (2)").score;
-    rate("B (2)/b4.jpg", 'L', "c13");
+    rate("B (2)/b4x.jpg", 'L', "c13");
     double afterLike = folder("B (2)").score;
-    rate("B (2)/b3.jpg", 'D', "c14");
+    rate("B (2)/b3x.jpg", 'D', "c14");
     double afterPass = folder("B (2)").score;
     CHECK(afterLike > before && afterPass < afterLike, "folder score: like raises, pass lowers (%.1f -> %.1f -> %.1f)",
           before, afterLike, afterPass);
   }
   {
-    rate("C (3)/sub/c2.jpg", 'D', "c15");
-    rate("C (3)/sub/c2.jpg", 'L', "c16");  // changed its mind: latest swipe decides the class
+    rate("C (3)/sub/c2x.jpg", 'D', "c15");
+    rate("C (3)/sub/c2x.jpg", 'L', "c16");  // changed its mind: latest swipe decides the class
     std::string liked = apiItems("liked", "C (3)", "score", 0, 50);
     std::string passed = apiItems("passed", "C (3)", "score", 0, 50);
-    CHECK(has(liked, "c2.jpg") && !has(passed, "c2.jpg"), "pass-then-like must be listed as liked");
-    CHECK(has(apiItems("likeOnly", "C (3)", "score", 0, 50), "c2.jpg") && !has(apiItems("super", "C (3)", "score", 0, 50), "c2.jpg") &&
-              has(apiNext("C (3)", "", "", 10, "likeOnly"), "c2.jpg"),
+    CHECK(has(liked, "c2x.jpg") && !has(passed, "c2x.jpg"), "pass-then-like must be listed as liked");
+    CHECK(has(apiItems("likeOnly", "C (3)", "score", 0, 50), "c2x.jpg") && !has(apiItems("super", "C (3)", "score", 0, 50), "c2x.jpg") &&
+              has(apiNext("C (3)", "", "", 10, "likeOnly"), "c2x.jpg"),
           "likeOnly lists and swipes the likes without the super likes");
   }
 
@@ -337,17 +343,17 @@ int selftest() {
             c.acts, d.p, d.nL, d.nS, c.p, c.nL, c.nS);
     }
     CHECK(has(apiItems("all", "B (2)", "score", 0, 10), "\"nS\":1"), "cards carry the super count");
-    const std::string hist = apiHistory(item("B (2)/b1.png").id, "");
+    const std::string hist = apiHistory(item("B (2)/b1x.png").id, "");
     CHECK(has(hist, "\"a\":\"S\"") && has(hist, "\"p\":86") && has(apiHistory(-5, ""), "\"events\":[]"),
           "a picture's history lists its ratings with the points after each: %s", hist.c_str());
     std::string rootOnly = apiItems("all", "/", "name", 0, 50);
-    CHECK(has(rootOnly, "top.jpg") && !has(rootOnly, "a2.jpg"), "scope \"/\" = only the images directly in the photo folder");
+    CHECK(has(rootOnly, "top.jpg") && !has(rootOnly, "a2x.jpg"), "scope \"/\" = only the images directly in the photo folder");
   }
 
   say("== restart keeps everything");
   std::map<std::string, DebugItem> before;
-  for (const char* rel : {"A (1)/a2.jpg", "A (1)/a3.png", "A (1)/a4.jpg", "A (1)/a5.jpg", "B (2)/b1.png",
-                          "B (2)/b3.jpg", "B (2)/b4.jpg", "C (3)/sub/c1.jpg", "C (3)/sub/c2.jpg", "top.jpg"})
+  for (const char* rel : {"A (1)/a2x.jpg", "A (1)/a3x.png", "A (1)/a4x.jpg", "A (1)/a5x.jpg", "B (2)/b1x.png",
+                          "B (2)/b3x.jpg", "B (2)/b4x.jpg", "C (3)/sub/c1x.jpg", "C (3)/sub/c2x.jpg", "top.jpg"})
     before[rel] = item(rel);
   double scoreA = folder("A (1)").score;
   uint64_t tickBefore = coreDebugTick();
@@ -361,10 +367,10 @@ int selftest() {
           "%s changed after restart", kv.first.c_str());
   }
   CHECK(folder("A (1)").score == scoreA, "folder score changed after restart");
-  CHECK(has(rate("A (1)/a2.jpg", 'L', "c1").body, "\"duplicate\":true"), "cids survive a restart");
+  CHECK(has(rate("A (1)/a2x.jpg", 'L', "c1").body, "\"duplicate\":true"), "cids survive a restart");
 
   say("== rename and move keep ratings");
-  MoveFileW((lib + L"\\A (1)\\a4.jpg").c_str(), (lib + L"\\B (2)\\moved.jpg").c_str());
+  MoveFileW((lib + L"\\A (1)\\a4x.jpg").c_str(), (lib + L"\\B (2)\\moved.jpg").c_str());
   coreScanSync();
   DebugItem mv = item("B (2)/moved.jpg");
   CHECK(mv.present && mv.events == 1 && mv.last == 'L', "moved file lost its rating");
@@ -375,15 +381,15 @@ int selftest() {
   std::wstring journal = data + L"\\ratings.log";
   appendFileBytes(journal, "999\t1\tdeadbeefdeadbeef\tL\tC:\\torn-line-without-newline");
   restart();
-  CHECK(rate("B (2)/b2.jpg", 'L', "c12").status == 200, "rate after torn line");
+  CHECK(rate("B (2)/b2x.jpg", 'L', "c12").status == 200, "rate after torn line");
   restart();
-  CHECK(item("B (2)/b2.jpg").events == 1, "rating after a torn line was lost");
+  CHECK(item("B (2)/b2x.jpg").events == 1, "rating after a torn line was lost");
   {
-    DebugItem b3 = item("B (2)/b3.jpg");
+    DebugItem b3 = item("B (2)/b3x.jpg");
     std::string t = std::to_string(coreDebugTick() + 5);
     appendFileBytes(journal, t + "\t1\t" + b3.fp + "\tL\tx\n" + t + "\t2\t" + b3.fp + "\tX\tx\n");
     restart();
-    CHECK(item("B (2)/b3.jpg").events == 1 && item("B (2)/b3.jpg").last == 'D',
+    CHECK(item("B (2)/b3x.jpg").events == 1 && item("B (2)/b3x.jpg").last == 'D',
           "v0.1 X line (no target) revokes only the latest rating");
   }
 
@@ -419,9 +425,11 @@ int selftest() {
     put((L"P (5)\\300-" + widen(h) + L"_p1 - v.jpg").c_str(), 7006);
     put(L"P (5)\\cover.jpg", 7007);
     coreScanSync();
-    CHECK(folder("P (5)").total == 7, "without grouping every image is a card: %d", folder("P (5)").total);
+    CHECK(swipeCards("P (5)") == 7, "without grouping every image is a card: %d", swipeCards("P (5)"));
+    CHECK(folder("P (5)").total == 4 && folder("P (5)").images == 7, "but the folder counts works: %d, %d images",
+          folder("P (5)").total, folder("P (5)").images);
     setGroup(1);
-    CHECK(folder("P (5)").total == 4 && folder("P (5)").images == 7, "grouped: %d cards, %d images",
+    CHECK(swipeCards("P (5)") == 4 && folder("P (5)").total == 4 && folder("P (5)").images == 7, "grouped: %d cards, %d images",
           folder("P (5)").total, folder("P (5)").images);
     CHECK(rate("P (5)/100_p0 - t.jpg", 'L', "w1").status == 200, "rate a work");
     CHECK(item("P (5)/100_p1 - t.jpg").events == 1 && item("P (5)/100_p2 - t.jpg").events == 1,
@@ -436,9 +444,29 @@ int selftest() {
     CHECK(item("P (5)/300-" + h + "_p0 - v.jpg").last == 'S', "hash-style names group too");
     restart();
     CHECK(folder("P (5)").total == 4 && item("P (5)/100_p1 - t.jpg").last == 'D', "grouping survives a restart");
+    // the ranking and the gallery are the same with grouping off: a work is one vote and one tile
+    const std::string ranked = apiFolders();
+    coreSetLoosePages(true);  // as V3 asks (each=1)
+    const std::string tiles = apiFolderCards("super", "P (5)", "rank"), list = apiItems("rated", "P (5)", "score", 0, 50);
     setGroup(0);
-    CHECK(folder("P (5)").total == 7 && folder("P (5)").rated == 5, "ungrouped again: %d cards, %d rated",
-          folder("P (5)").total, folder("P (5)").rated);
+    CHECK(swipeCards("P (5)") == 7 && folder("P (5)").total == 4 && folder("P (5)").rated == 2,
+          "ungrouped again: %d cards to swipe, %d works, %d rated", swipeCards("P (5)"), folder("P (5)").total, folder("P (5)").rated);
+    CHECK(apiFolders() == ranked, "the same ranking as with grouping on");
+    CHECK(apiFolderCards("super", "P (5)", "rank") == tiles, "the same folder tiles");
+    const std::string off = apiItems("rated", "P (5)", "score", 0, 50);
+    CHECK(has(list, "{\"total\":2,") && has(off, "{\"total\":2,") && has(off, "\"perPage\":true"), "one tile per work, its pages rated one by one");
+    // rated page by page, the best page speaks for the work, in whatever order the pages were rated
+    CHECK(rate("P (5)/100_p1 - t.jpg", 'L', "w3b").status == 200 && item("P (5)/100_p0 - t.jpg").last == 'D' && folder("P (5)").liked == 2 &&
+              folder("P (5)").rated == 2, "one page's rating is one vote");
+    CHECK(has(apiItems("likeOnly", "P (5)", "score", 0, 50), "\"name\":\"100_p1 - t.jpg\",\"dir\":\"P (5)\"") &&
+              has(apiItems("likeOnly", "P (5)", "score", 0, 50), "\"at\":1"), "the gallery shows that page");
+    const std::string liked = apiFolders();
+    CHECK(rate("P (5)/100_p2 - t.jpg", 'D', "w3c").status == 200 && apiFolders() == liked, "a pass of another page afterwards changes nothing");
+    int gone = 200;
+    apiRevoke("w3c", gone);
+    apiRevoke("w3b", gone);
+    CHECK(apiFolders() == ranked, "taken back: as before");
+    coreSetLoosePages(false);
 
     // a correction made after regrouping re-rates exactly the files the old rating covered
     setGroup(1);
@@ -522,13 +550,15 @@ int selftest() {
               item("N (8)/SCAN10.png").events == 1 && item("N (8)/IMG_0001.jpg").events == 0,
           "one swipe rates every page of it, and nothing else");
     setGroup(0);
-    CHECK(folder("N (8)").total == 7 && folder("S (9)").total == 4, "without grouping every image is a card again: %d, %d",
-          folder("N (8)").total, folder("S (9)").total);
+    CHECK(swipeCards("N (8)") == 7 && swipeCards("S (9)") == 4, "without grouping every image is a card again: %d, %d",
+          swipeCards("N (8)"), swipeCards("S (9)"));
     CHECK(!has(apiItems("all", "S (9)", "name", 0, 50), "\"pages\""), "ungrouped, the classic page gets single pictures");
     coreSetLoosePages(true);  // as V3 asks (each=1)
     const std::string loose = apiItems("all", "S (9)", "name", 0, 50);
-    CHECK(has(loose, "\"perPage\":true") && has(loose, "\"at\":1") && has(loose, "\"at\":2"),
-          "for V3 each picture is its own card and still brings its work's pages, and its place in them");
+    const std::string next = apiNext("S (9)", "", "", 10);
+    CHECK(has(next, "\"perPage\":true") && has(next, "\"at\":1") && has(next, "\"at\":2"),
+          "for V3 each picture is its own swipe card and still brings its work's pages, and its place in them");
+    CHECK(has(loose, "{\"total\":2,") && has(loose, "\"perPage\":true"), "in its gallery the work is one tile");
     CHECK(rate("S (9)/illust_123456789_20261020_101500.png", 'L', "n2").status == 200 &&
               item("S (9)/ILLUST_123456789_20261020_101503.jpg").events == 0 &&
               has(apiItems("all", "S (9)", "name", 0, 50), "\"rated\":true,\"p\":67"),
@@ -571,6 +601,25 @@ int selftest() {
     CHECK(save(p1, "bx2", cats) && has(in(cats), "\"total\":1") && has(in(0), "\"total\":0") && item(p1).events == e0 + 1,
           "moved with all its pages, as one card and one archiving");
     CHECK(save(u, "bx3", -1) && has(in(cats), "\"total\":2") && has(apiBoxes(), ("\"last\":" + std::to_string(cats)).c_str()), "the next one goes there too");
+    {
+      // a folder's own ranking: its pictures by the folder they lie in, rated or not; none of them counts elsewhere
+      auto row = [](const std::string& all, const char* path) {
+        const size_t at = all.find("{\"path\":\"" + std::string(path) + "\"");
+        return at == std::string::npos ? std::string() : all.substr(at, all.find('}', at) - at);
+      };
+      const std::string all = apiFolders();
+      const std::string on = row(apiFolders(0, cats), "P (5)");
+      CHECK(has(on, "\"total\":2") && has(on, "\"rank\":1") && has(on, "\"rated\":1") && has(on, "\"supers\":1"), "the ranking of a saved folder: %s", on.c_str());
+      CHECK(has(row(apiFolders(0, cats), "B (2)"), "\"total\":0") && has(row(apiFolders(0, cats), "B (2)"), "\"rank\":0"), "folders without a picture there have no rank");
+      CHECK(has(row(apiFolders(0, trips), "P (5)"), "\"rank\":0"), "an empty one ranks nothing");
+      setGroup(0);
+      CHECK(row(apiFolders(0, cats), "P (5)") == on, "the same with grouping off");
+      coreSetLoosePages(true);
+      CHECK(has(in(cats), "\"total\":2"), "and its gallery too");
+      coreSetLoosePages(false);
+      setGroup(1);
+      CHECK(apiFolders() == all, "the whole ranking is unchanged");
+    }
     op("rename", cats, "big cats");
     CHECK(has(op("rename", cats, "trips"), "exists") && st == 400, "two folders cannot share a name");
     reopen();
@@ -714,41 +763,41 @@ int selftest() {
     // old lines with one tick: two ratings apart, and one of a work whose page was moved since
     reopen();
     {
-      const std::string a0 = item(p0).fp, a1 = item(p1).fp, other = item("B (2)/b4.jpg").fp;
+      const std::string a0 = item(p0).fp, a1 = item(p1).fp, other = item("B (2)/b4x.jpg").fp;
       std::string j;
       readFileBytes(jp, j);
       const std::string t9 = std::to_string((1ULL << 40) + 9);
       writeFileAtomic(jp, j + t9 + "\t1000\t" + a0 + "\tS\tX:\\old\\100_p0 - t.jpg\n" + t9 + "\t1000\t" + a1 + "\tS\tX:\\old\\100_p1 - t.jpg\n" +
-                              t9 + "\t2000\t" + other + "\tS\tX:\\else\\b4.jpg\n" + t9 + "\t3000\t" + other + "\tL\tX:\\else\\b4.jpg\n");
+                              t9 + "\t2000\t" + other + "\tS\tX:\\else\\b4x.jpg\n" + t9 + "\t3000\t" + other + "\tL\tX:\\else\\b4x.jpg\n");
       reopen();
-      const int n0 = item(p0).nS, n1 = item(p1).nS, no = item("B (2)/b4.jpg").nS;
+      const int n0 = item(p0).nS, n1 = item(p1).nS, no = item("B (2)/b4x.jpg").nS;
       rate(p0, 'L', "bx32", "tick-" + t9 + "-" + a0 + "-1000");
-      CHECK(item(p0).nS == n0 - 1 && item(p1).nS == n1 - 1 && item("B (2)/b4.jpg").nS == no, "an old rating is corrected on its own pages, wherever they are now");
-      const int nl = item("B (2)/b4.jpg").nL;
+      CHECK(item(p0).nS == n0 - 1 && item(p1).nS == n1 - 1 && item("B (2)/b4x.jpg").nS == no, "an old rating is corrected on its own pages, wherever they are now");
+      const int nl = item("B (2)/b4x.jpg").nL;
       CHECK(has(apiRevoke("tick-" + t9 + "-" + other, st), "\"revoked\":0"), "a name that fits two ratings takes none back");
       apiRevoke("tick-" + t9 + "-" + other + "-2000", st);
       apiRevoke("tick-" + t9 + "-" + other + "-2000", st);  // sent twice
       reopen();
-      CHECK(item("B (2)/b4.jpg").nL == nl, "the like of the same tick stays, also after a restart");
-      CHECK(item("B (2)/b4.jpg").nS == no - 1 && item(p0).nL > 0, "the other one of the same tick on its own");
+      CHECK(item("B (2)/b4x.jpg").nL == nl, "the like of the same tick stays, also after a restart");
+      CHECK(item("B (2)/b4x.jpg").nS == no - 1 && item(p0).nL > 0, "the other one of the same tick on its own");
       writeFileAtomic(jp, j);
       reopen();
     }
     // one rating taken back, wherever it is in the history
-    const std::string b4 = item("B (2)/b4.jpg").fp;
+    const std::string b4 = item("B (2)/b4x.jpg").fp;
     const std::string clean = apiHistory(-1, b4);
-    rate("B (2)/b4.jpg", 'S', "tb1");
-    rate("B (2)/b4.jpg", 'L', "tb2");
-    rate("B (2)/b4.jpg", 'S', "tb3");
+    rate("B (2)/b4x.jpg", 'S', "tb1");
+    rate("B (2)/b4x.jpg", 'L', "tb2");
+    rate("B (2)/b4x.jpg", 'S', "tb3");
     apiRevoke("tb2", st, b4);
-    CHECK(!has(apiHistory(-1, b4), "tb2") && has(apiHistory(-1, b4), "tb1") && has(apiHistory(-1, b4), "tb3") && item("B (2)/b4.jpg").last == 'S', "a rating in the middle is gone, the others stay");
+    CHECK(!has(apiHistory(-1, b4), "tb2") && has(apiHistory(-1, b4), "tb1") && has(apiHistory(-1, b4), "tb3") && item("B (2)/b4x.jpg").last == 'S', "a rating in the middle is gone, the others stay");
     apiRevoke("tb2", st, b4);
     CHECK(has(apiHistory(-1, b4), "tb1") && has(apiHistory(-1, b4), "tb3"), "the same request again takes nothing more");
     apiRevoke("tb3", st, b4);
     apiRevoke("tb1", st, b4);
     CHECK(apiHistory(-1, b4) == clean, "all taken back: as before, not a pass");
-    const int nLpages = item("B (2)/b1.jpg").nL + item("B (2)/b2.jpg").nL + item("B (2)/b3.jpg").nL;
-    rate("B (2)/b4.jpg", 'L', "");  // no id: named by its tick
+    const int nLpages = item("B (2)/b1x.jpg").nL + item("B (2)/b2x.jpg").nL + item("B (2)/b3x.jpg").nL;
+    rate("B (2)/b4x.jpg", 'L', "");  // no id: named by its tick
     const std::string h = apiHistory(-1, b4);
     setGroup(0);  // its pages are cards of their own now: the one rating still goes as a whole
     const size_t at = h.rfind("tick-");
@@ -758,7 +807,7 @@ int selftest() {
     const std::string after = apiHistory(-1, b4);
     CHECK(!has(r1, "\"revoked\":0") && after == clean && has(r2, "\"revoked\":0"), "a rating from before ids too, once (%s | %s | %s | %s)",
           r1.c_str(), r2.c_str(), clean.c_str(), after.c_str());
-    CHECK(item("B (2)/b1.jpg").nL + item("B (2)/b2.jpg").nL + item("B (2)/b3.jpg").nL == nLpages, "from every page");
+    CHECK(item("B (2)/b1x.jpg").nL + item("B (2)/b2x.jpg").nL + item("B (2)/b3x.jpg").nL == nLpages, "from every page");
     setGroup(0);
   }
 
@@ -823,40 +872,40 @@ int selftest() {
   {
     uint32_t s2 = 900;
     auto put2 = [&](const wchar_t* rel, size_t size) { writeRandom(lib + L"\\" + rel, size, s2++); };
-    put2(L"R (7)\\r1.jpg", 9300);
-    put2(L"R (7)\\r2.jpg", 9400);
-    put2(L"R (7)\\sub\\r3.jpg", 9500);
-    put2(L"Q (8)\\q1.jpg", 9600);
+    put2(L"R (7)\\r1x.jpg", 9300);
+    put2(L"R (7)\\r2x.jpg", 9400);
+    put2(L"R (7)\\sub\\r3x.jpg", 9500);
+    put2(L"Q (8)\\q1x.jpg", 9600);
     restart();
     int st = 200;
-    CHECK(rate("R (7)/r1.jpg", 'L', "rv1").status == 200 && item("R (7)/r1.jpg").rated, "a like before the cancel");
-    CHECK(has(apiRevoke("rv1", st), "\"revoked\":1") && st == 200 && !item("R (7)/r1.jpg").rated &&
-              item("R (7)/r1.jpg").events == 0,
+    CHECK(rate("R (7)/r1x.jpg", 'L', "rv1").status == 200 && item("R (7)/r1x.jpg").rated, "a like before the cancel");
+    CHECK(has(apiRevoke("rv1", st), "\"revoked\":1") && st == 200 && !item("R (7)/r1x.jpg").rated &&
+              item("R (7)/r1x.jpg").events == 0,
           "cancel: the like is withdrawn, the image is unrated again");
     CHECK(has(apiRevoke("rv1", st), "\"revoked\":0"), "cancelling twice does nothing");
     restart();
-    CHECK(!item("R (7)/r1.jpg").rated, "the cancel is kept in the journal");
+    CHECK(!item("R (7)/r1x.jpg").rated, "the cancel is kept in the journal");
 
-    rate("R (7)/r1.jpg", 'L', "rv2");
-    rate("R (7)/r2.jpg", 'S', "rv3");
-    rate("R (7)/r2.jpg", 'A', "rv4");  // archived after its super like
-    rate("R (7)/sub/r3.jpg", 'D', "rv5");
-    rate("Q (8)/q1.jpg", 'L', "rv6");
+    rate("R (7)/r1x.jpg", 'L', "rv2");
+    rate("R (7)/r2x.jpg", 'S', "rv3");
+    rate("R (7)/r2x.jpg", 'A', "rv4");  // archived after its super like
+    rate("R (7)/sub/r3x.jpg", 'D', "rv5");
+    rate("Q (8)/q1x.jpg", 'L', "rv6");
     const double qScore = folder("Q (8)").score;
     std::string dry = apiResetRatings("R (7)", true, st);
-    CHECK(has(dry, "\"images\":3") && has(dry, "\"ratings\":3") && item("R (7)/r1.jpg").rated,
+    CHECK(has(dry, "\"images\":3") && has(dry, "\"ratings\":3") && item("R (7)/r1x.jpg").rated,
           "reset, counted first: 3 images, nothing changed yet (%s)", dry.c_str());
-    CHECK(has(apiResetRatings("", false, st), "error") && st == 400 && item("Q (8)/q1.jpg").rated,
+    CHECK(has(apiResetRatings("", false, st), "error") && st == 400 && item("Q (8)/q1x.jpg").rated,
           "a reset always names a folder");
     st = 200;
     std::string done = apiResetRatings("R (7)", false, st);
-    CHECK(has(done, "\"reset\":true") && !item("R (7)/r1.jpg").rated && !item("R (7)/sub/r3.jpg").rated &&
-              item("R (7)/r2.jpg").archived && item("R (7)/r2.jpg").nS == 0,
+    CHECK(has(done, "\"reset\":true") && !item("R (7)/r1x.jpg").rated && !item("R (7)/sub/r3x.jpg").rated &&
+              item("R (7)/r2x.jpg").archived && item("R (7)/r2x.jpg").nS == 0,
           "reset: the folder's images (subfolders too) are unrated; archived stays archived");
-    CHECK(item("Q (8)/q1.jpg").rated && folder("Q (8)").score == qScore, "other folders keep their ratings");
+    CHECK(item("Q (8)/q1x.jpg").rated && folder("Q (8)").score == qScore, "other folders keep their ratings");
     restart();
-    CHECK(!item("R (7)/r1.jpg").rated && !item("R (7)/sub/r3.jpg").rated && item("R (7)/r2.jpg").archived &&
-              item("Q (8)/q1.jpg").rated,
+    CHECK(!item("R (7)/r1x.jpg").rated && !item("R (7)/sub/r3x.jpg").rated && item("R (7)/r2x.jpg").archived &&
+              item("Q (8)/q1x.jpg").rated,
           "the reset is kept in the journal");
     rmTree(lib + L"\\R (7)");
     rmTree(lib + L"\\Q (8)");
@@ -870,8 +919,8 @@ int selftest() {
     // that replaced it, never leave two
     uint32_t s3 = 1300;
     auto put3 = [&](const wchar_t* rel, size_t size) { writeRandom(lib + L"\\" + rel, size, s3++); };
-    put3(L"T (10)\\t1.jpg", 9700);
-    put3(L"T (10)\\t2.jpg", 9800);
+    put3(L"T (10)\\t1x.jpg", 9700);
+    put3(L"T (10)\\t2x.jpg", 9800);
     restart();
     auto ratings = [](const char* rel) {
       const std::string h = apiHistory(item(rel).id, "");
@@ -879,51 +928,51 @@ int selftest() {
       for (size_t at = h.find("\"a\":"); at != std::string::npos; at = h.find("\"a\":", at + 1)) n++;
       return n;
     };
-    CHECK(rate("T (10)/t1.jpg", 'L', "sw1").status == 200, "a swipe's like");
-    CHECK(rate("T (10)/t1.jpg", 'S', "fv1", "latest").status == 200, "the full view corrects it to super");
-    CHECK(rate("T (10)/t1.jpg", 'D', "sw2", "sw1").status == 200, "the swipe screen corrects its own rating");
-    DebugItem t1 = item("T (10)/t1.jpg");
-    CHECK(ratings("T (10)/t1.jpg") == 1 && t1.last == 'D', "one rating, the swipe's correction: %d ratings, last %c",
-          ratings("T (10)/t1.jpg"), t1.last ? t1.last : '-');
+    CHECK(rate("T (10)/t1x.jpg", 'L', "sw1").status == 200, "a swipe's like");
+    CHECK(rate("T (10)/t1x.jpg", 'S', "fv1", "latest").status == 200, "the full view corrects it to super");
+    CHECK(rate("T (10)/t1x.jpg", 'D', "sw2", "sw1").status == 200, "the swipe screen corrects its own rating");
+    DebugItem t1 = item("T (10)/t1x.jpg");
+    CHECK(ratings("T (10)/t1x.jpg") == 1 && t1.last == 'D', "one rating, the swipe's correction: %d ratings, last %c",
+          ratings("T (10)/t1x.jpg"), t1.last ? t1.last : '-');
     restart();
-    t1 = item("T (10)/t1.jpg");
-    CHECK(ratings("T (10)/t1.jpg") == 1 && t1.last == 'D', "the same after a restart: %d ratings, last %c",
-          ratings("T (10)/t1.jpg"), t1.last ? t1.last : '-');
+    t1 = item("T (10)/t1x.jpg");
+    CHECK(ratings("T (10)/t1x.jpg") == 1 && t1.last == 'D', "the same after a restart: %d ratings, last %c",
+          ratings("T (10)/t1x.jpg"), t1.last ? t1.last : '-');
     int st = 200;
-    CHECK(has(apiRevoke("sw1", st), "\"revoked\":1") && ratings("T (10)/t1.jpg") == 0 && !item("T (10)/t1.jpg").rated,
+    CHECK(has(apiRevoke("sw1", st), "\"revoked\":1") && ratings("T (10)/t1x.jpg") == 0 && !item("T (10)/t1x.jpg").rated,
           "cancelling the swipe by its first id withdraws the rating that stands in for it");
     // across a restart in between: corrected elsewhere, restart, then corrected by the old id
-    rate("T (10)/t2.jpg", 'L', "sw3");
-    rate("T (10)/t2.jpg", 'S', "fv2", "latest");
+    rate("T (10)/t2x.jpg", 'L', "sw3");
+    rate("T (10)/t2x.jpg", 'S', "fv2", "latest");
     restart();
-    CHECK(rate("T (10)/t2.jpg", 'D', "sw4", "sw3").status == 200 && ratings("T (10)/t2.jpg") == 1 &&
-              item("T (10)/t2.jpg").last == 'D',
-          "after a restart the old id still leads to the correction: %d ratings", ratings("T (10)/t2.jpg"));
+    CHECK(rate("T (10)/t2x.jpg", 'D', "sw4", "sw3").status == 200 && ratings("T (10)/t2x.jpg") == 1 &&
+              item("T (10)/t2x.jpg").last == 'D',
+          "after a restart the old id still leads to the correction: %d ratings", ratings("T (10)/t2x.jpg"));
     // a cancel's tick is never used again after a restart, so the cancelled rating's id cannot lead
     // to a fresh rating; and an old journal where that happened (v0.12.0) does not link them either
-    rate("T (10)/t2.jpg", 'L', "sw8");
+    rate("T (10)/t2x.jpg", 'L', "sw8");
     apiRevoke("sw8", st);
     restart();
-    rate("T (10)/t2.jpg", 'S', "sw9");
-    CHECK(has(apiRevoke("sw8", st), "\"revoked\":0") && item("T (10)/t2.jpg").last == 'S',
+    rate("T (10)/t2x.jpg", 'S', "sw9");
+    CHECK(has(apiRevoke("sw8", st), "\"revoked\":0") && item("T (10)/t2x.jpg").last == 'S',
           "cancelling a cancelled rating again leaves the fresh one after a restart");
     {
-      DebugItem t2 = item("T (10)/t2.jpg");
+      DebugItem t2 = item("T (10)/t2x.jpg");
       const std::string n = std::to_string(coreDebugTick() + 10), m = std::to_string(coreDebugTick() + 11);
       // v0.12.0 after a restart: a cancel (X at m) and then a fresh rating that reused tick m, later
       appendFileBytes(journal, n + "\t100\t" + t2.fp + "\tL\tx\tcid=old1\n" + m + "\t200\t" + t2.fp +
                                    "\tX\tx\ttarget=" + n + "\n" + m + "\t300\t" + t2.fp + "\tL\tx\tcid=fresh1\n");
       restart();
-      const int before = item("T (10)/t2.jpg").events;
-      CHECK(has(apiRevoke("old1", st), "\"revoked\":0") && item("T (10)/t2.jpg").events == before,
+      const int before = item("T (10)/t2x.jpg").events;
+      CHECK(has(apiRevoke("old1", st), "\"revoked\":0") && item("T (10)/t2x.jpg").events == before,
             "a reused tick in an old journal is not taken for a correction");
     }
     // a cancelled rating stays cancelled: its id does not lead anywhere else
-    rate("T (10)/t1.jpg", 'L', "sw5");
+    rate("T (10)/t1x.jpg", 'L', "sw5");
     apiRevoke("sw5", st);
-    rate("T (10)/t1.jpg", 'S', "sw6");
-    CHECK(rate("T (10)/t1.jpg", 'D', "sw7", "sw5").status == 200 && ratings("T (10)/t1.jpg") == 2,
-          "correcting a cancelled rating adds the new one and leaves the others: %d ratings", ratings("T (10)/t1.jpg"));
+    rate("T (10)/t1x.jpg", 'S', "sw6");
+    CHECK(rate("T (10)/t1x.jpg", 'D', "sw7", "sw5").status == 200 && ratings("T (10)/t1x.jpg") == 2,
+          "correcting a cancelled rating adds the new one and leaves the others: %d ratings", ratings("T (10)/t1x.jpg"));
     rmTree(lib + L"\\T (10)");
     restart();
   }
@@ -934,21 +983,21 @@ int selftest() {
     // the restart above rescans in the background, and "scanning":false can come before that scan has
     // even started: wait for the pictures themselves (up to 10 s). a6, not a1: a1 has an identical
     // copy (dup.jpg) and which of the two is indexed depends on the scan order
-    for (int i = 0; i < 1000 && !(item("A (1)/a6.jpg").present && item("B (2)/b2.jpg").present); ++i) platSleepMs(10);
-    const DebugItem a6 = item("A (1)/a6.jpg"), b2 = item("B (2)/b2.jpg");
+    for (int i = 0; i < 1000 && !(item("A (1)/a6x.jpg").present && item("B (2)/b2x.jpg").present); ++i) platSleepMs(10);
+    const DebugItem a6 = item("A (1)/a6x.jpg"), b2 = item("B (2)/b2x.jpg");
     CHECK(a6.present && b2.present, "the pictures to pick are there");
     CHECK(has(apiPicks(), "\"items\":[]"), "the sub gallery starts empty");
     apiPick(a6.fp, true, st);
     apiPick(b2.fp, true, st);
     apiPick(a6.fp, true, st);  // twice: still once
     std::string list = apiPicks();
-    CHECK(st == 200 && has(list, "b2.jpg") && has(list, "a6.jpg") && list.find("b2.jpg") < list.find("a6.jpg") &&
-              list.find("a6.jpg") == list.rfind("a6.jpg"),
+    CHECK(st == 200 && has(list, "b2x.jpg") && has(list, "a6x.jpg") && list.find("b2x.jpg") < list.find("a6x.jpg") &&
+              list.find("a6x.jpg") == list.rfind("a6x.jpg"),
           "picks are listed newest first, each once");
     coreForgetPicksForTest();
-    CHECK(has(apiPicks(), "a6.jpg"), "picks are kept in picks.tsv");
+    CHECK(has(apiPicks(), "a6x.jpg"), "picks are kept in picks.tsv");
     apiPick(a6.fp, false, st);
-    CHECK(!has(apiPicks(), "a6.jpg") && has(apiPicks(), "b2.jpg"), "a pick can be taken out");
+    CHECK(!has(apiPicks(), "a6x.jpg") && has(apiPicks(), "b2x.jpg"), "a pick can be taken out");
     st = 200;
     CHECK(has(apiPick("xyz", true, st), "error") && st == 400, "a bad fingerprint is refused");
     apiPick(b2.fp, false, st);
@@ -972,8 +1021,8 @@ int selftest() {
   say("== never show passes again (skip_passed)");
   {
     int st = 200;
-    auto offered = [](const char* filter) { return has(apiNext("B (2)", "", "", 50, filter), "b4.jpg"); };
-    CHECK(rate("B (2)/b4.jpg", 'D', "sp1").status == 200 && offered(""), "a pass comes back by default");
+    auto offered = [](const char* filter) { return has(apiNext("B (2)", "", "", 50, filter), "b4x.jpg"); };
+    CHECK(rate("B (2)/b4x.jpg", 'D', "sp1").status == 200 && offered(""), "a pass comes back by default");
     ConfigPatch on;
     on.skipPassed = 1;
     CHECK(coreSetConfig(on).empty() && has(apiState(), "\"skipPassed\":true"), "the option can be turned on");
@@ -1084,7 +1133,7 @@ int selftest() {
   say("== copies checked byte by byte; different images with one fingerprint kept apart");
   {
     restart();
-    CHECK(coreDebugCopies() == 1 && item("A (1)/a1.jpg").present != item("A (1)/dup.jpg").present,
+    CHECK(coreDebugCopies() == 1 && item("A (1)/a1x.jpg").present != item("A (1)/dup.jpg").present,
           "the identical pair is one image plus one recorded copy (%d)", coreDebugCopies());
     // Same size, same first and last 8 KB, different middle: one fingerprint, two images.
     mkdirs(lib + L"\\E (6)");
@@ -1140,14 +1189,14 @@ int selftest() {
     CHECK(dupes == 0 && knownCopies == 1, "a restart reads no file again, the copy included (%d hashed, %d copies)", dupes,
           knownCopies);
     const uint64_t t0 = coreDebugTick();
-    const DebugItem b1 = item("B (2)/b1.png");
+    const DebugItem b1 = item("B (2)/b1x.png");
     DeleteFileW(idx2.c_str());
     restart();
     CHECK(coreDebugHashed() == knownCopies && coreDebugCopies() == knownCopies,
           "migrating a v1 index fingerprints no indexed image again, only the known copy (%d hashed, %d expected)",
           coreDebugHashed(), knownCopies);
-    CHECK(folder("").total == total && coreDebugTick() == t0 && item("B (2)/b1.png").events == b1.events &&
-              item("B (2)/b1.png").p == b1.p,
+    CHECK(folder("").total == total && coreDebugTick() == t0 && item("B (2)/b1x.png").events == b1.events &&
+              item("B (2)/b1x.png").p == b1.p,
           "same library and ratings after the migration");
     CHECK(readFileBytes(idx2, v2) && v2.rfind("#choosen-index-2\t", 0) == 0, "the v2 file is written after migrating");
     DeleteFileW(idx1.c_str());
@@ -1156,13 +1205,13 @@ int selftest() {
 
     std::wstring lib2 = base + L"\\lib2";
     mkdirs(lib2 + L"\\Z (9)");
-    CopyFileW((lib + L"\\B (2)\\b3.jpg").c_str(), (lib2 + L"\\Z (9)\\copy.jpg").c_str(), FALSE);
-    writeRandom(lib2 + L"\\Z (9)\\z1.jpg", 14000, 777);
+    CopyFileW((lib + L"\\B (2)\\b3x.jpg").c_str(), (lib2 + L"\\Z (9)\\copy.jpg").c_str(), FALSE);
+    writeRandom(lib2 + L"\\Z (9)\\z1x.jpg", 14000, 777);
     writeRandom(lib2 + L"\\Z (9)\\early.jpg", 13000, 778);
     g_cfg.moreRoots = {narrow(lib2)};
     restart();
-    CHECK(item("Z (9)/z1.jpg").present && item("Z (9)/z1.jpg").root == 1, "images of a second photo folder are indexed");
-    CHECK(item("B (2)/b3.jpg").present && item("B (2)/b3.jpg").root == 0 && !item("Z (9)/copy.jpg").present,
+    CHECK(item("Z (9)/z1x.jpg").present && item("Z (9)/z1x.jpg").root == 1, "images of a second photo folder are indexed");
+    CHECK(item("B (2)/b3x.jpg").present && item("B (2)/b3x.jpg").root == 0 && !item("Z (9)/copy.jpg").present,
           "a copy in a later photo folder is the same image, kept in the first folder");
     CHECK(rate("Z (9)/early.jpg", 'L', "v2-early").status == 200, "rate an image of the second folder");
     // The same file now also appears in the first folder: it moves there, with its rating.
@@ -1175,27 +1224,27 @@ int selftest() {
     }
     readFileBytes(idx1, v1);
     readFileBytes(idx2, v2);
-    CHECK(!has(v1, "z1.jpg") && has(v2, "\t1\tZ (9)/z1.jpg\n"), "v1 lists only the first photo folder, v2 all of them");
+    CHECK(!has(v1, "z1x.jpg") && has(v2, "\t1\tZ (9)/z1x.jpg\n"), "v1 lists only the first photo folder, v2 all of them");
 
     // An older exe rewrites v1 (no stamp) after a file was renamed; v2 is now stale for folder 0.
     const int dupes2 = coreDebugHashed();
-    const DebugItem a5 = item("A (1)/a5.jpg");
+    const DebugItem a5 = item("A (1)/a5x.jpg");
     CHECK(a5.present, "a5 is indexed");
-    MoveFileW((lib + L"\\A (1)\\a5.jpg").c_str(), (lib + L"\\A (1)\\a5-old-exe.jpg").c_str());
+    MoveFileW((lib + L"\\A (1)\\a5x.jpg").c_str(), (lib + L"\\A (1)\\a5-old-exe.jpg").c_str());
     std::string old = "#choosen-index-1\t" + g_cfg.root + "\n" + v1.substr(v1.find('\n') + 1);
-    size_t at = old.find("\tA (1)/a5.jpg\n");
+    size_t at = old.find("\tA (1)/a5x.jpg\n");
     if (at != std::string::npos) old.replace(at, 14, "\tA (1)/a5-old-exe.jpg\n");
     writeFileAtomic(idx1, old);
     restart();
     CHECK(coreDebugHashed() == dupes2, "a v1 file rewritten by an older exe is used for the first folder (%d hashed, %d expected)",
           coreDebugHashed(), dupes2);
     CHECK(item("A (1)/a5-old-exe.jpg").present && item("A (1)/a5-old-exe.jpg").events == a5.events &&
-              item("Z (9)/z1.jpg").present,
+              item("Z (9)/z1x.jpg").present,
           "renamed file keeps its ratings; the second folder still comes from v2");
 
     g_cfg.moreRoots.clear();
     restart();
-    CHECK(!item("Z (9)/z1.jpg").present && folder("").total == total + 1, "removing the second folder hides its images (%d)",
+    CHECK(!item("Z (9)/z1x.jpg").present && folder("").total == total + 1, "removing the second folder hides its images (%d)",
           folder("").total);
   }
 
@@ -1205,8 +1254,8 @@ int selftest() {
     std::wstring cfgFile = data + L"\\config.txt";
     const int total = folder("").total;
     std::wstring lib3 = base + L"\\lib3";
-    writeRandom(lib3 + L"\\Q (7)\\q1.jpg", 21000, 901);
-    writeRandom(lib3 + L"\\Q (7)\\q2.jpg", 22000, 902);
+    writeRandom(lib3 + L"\\Q (7)\\q1x.jpg", 21000, 901);
+    writeRandom(lib3 + L"\\Q (7)\\q2x.jpg", 22000, 902);
     writeRandom(lib3 + L"\\A (1)\\qa.jpg", 23000, 903);  // same artist folder name as in the first photo folder
     writeRandom(lib3 + L"\\qtop.jpg", 24000, 904);       // directly in the second photo folder
     const std::string k3 = narrow(lib3);                  // folder key of the second photo folder
@@ -1220,12 +1269,12 @@ int selftest() {
     };
 
     CHECK(setRoots(nullptr, {narrow(lib3)}).empty() && g_cfg.moreRoots.size() == 1, "a second photo folder is added");
-    CHECK(item("Q (7)/q1.jpg").present && item("Q (7)/q1.jpg").root == 1 && folder(k3).total == 4 &&
+    CHECK(item("Q (7)/q1x.jpg").present && item("Q (7)/q1x.jpg").root == 1 && folder(k3).total == 4 &&
               folder("").total == total,
           "its images are in the library, under their own top folder (%d / %d)", folder(k3).total, folder("").total);
-    CHECK(has(apiState(), "\"moreRoots\":[\"") && has(apiItems("all", "", "name", 0, 500), "q1.jpg"),
+    CHECK(has(apiState(), "\"moreRoots\":[\"") && has(apiItems("all", "", "name", 0, 500), "q1x.jpg"),
           "the page sees the folder and its images");
-    CHECK(rate("Q (7)/q1.jpg", 'S', "q1-super").status == 200, "rate an image of the added folder");
+    CHECK(rate("Q (7)/q1x.jpg", 'S', "q1-super").status == 200, "rate an image of the added folder");
 
     say("== ranking and scopes across photo folders");
     {
@@ -1237,17 +1286,17 @@ int selftest() {
       auto items = [&](const std::string& scope) { return apiItems("all", scope, "name", 0, 500); };
       std::string s;
       s = items(k3);
-      CHECK(has(s, "q1.jpg") && has(s, "qa.jpg") && has(s, "qtop.jpg") && !has(s, "a2.jpg"), "scope = a whole further photo folder");
+      CHECK(has(s, "q1x.jpg") && has(s, "qa.jpg") && has(s, "qtop.jpg") && !has(s, "a2x.jpg"), "scope = a whole further photo folder");
       s = items("/*");
-      CHECK(has(s, "a2.jpg") && has(s, "top.jpg") && !has(s, "q1.jpg"), "scope /* = the whole first photo folder");
+      CHECK(has(s, "a2x.jpg") && has(s, "top.jpg") && !has(s, "q1x.jpg"), "scope /* = the whole first photo folder");
       s = items("A (1)");
-      CHECK(has(s, "a2.jpg") && !has(s, "qa.jpg"), "a scope saved before the update still selects the same folder");
+      CHECK(has(s, "a2x.jpg") && !has(s, "qa.jpg"), "a scope saved before the update still selects the same folder");
       s = items("/");
-      CHECK(has(s, "top.jpg") && !has(s, "a2.jpg") && !has(s, "qtop.jpg"), "/ = only the images directly in the first photo folder");
+      CHECK(has(s, "top.jpg") && !has(s, "a2x.jpg") && !has(s, "qtop.jpg"), "/ = only the images directly in the first photo folder");
       s = items(k3 + "/");
-      CHECK(has(s, "qtop.jpg") && !has(s, "q1.jpg") && !has(s, "\"top.jpg\""), "<folder>/ = only the images directly in it");
+      CHECK(has(s, "qtop.jpg") && !has(s, "q1x.jpg") && !has(s, "\"top.jpg\""), "<folder>/ = only the images directly in it");
       s = items("A (1)|" + k3 + "/Q (7)");
-      CHECK(has(s, "a2.jpg") && has(s, "q1.jpg") && !has(s, "qa.jpg"), "scopes combine folders of both photo folders");
+      CHECK(has(s, "a2x.jpg") && has(s, "q1x.jpg") && !has(s, "qa.jpg"), "scopes combine folders of both photo folders");
       CHECK(has(apiFolderCards("all", "", "rank"), "\"name\":\"Q (7)\""), "gallery folder cards include the second photo folder");
     }
 
@@ -1265,9 +1314,9 @@ int selftest() {
       CHECK(coreHiddenBy(k3, 0) == 3 && coreHiddenBy(k3, -1) == 0 && coreHiddenBy(saved.root, 0) > 0,
             "before saving, the page can show how many images would be hidden (%d)", coreHiddenBy(k3, 0));
       CHECK(setDepths({-1, 0}).empty() && g_cfg.maxDepths.size() == 2 && g_cfg.maxDepths[1] == 0, "subfolders off for the second folder");
-      CHECK(item("qtop.jpg").present && !item("Q (7)/q1.jpg").present && !item("A (1)/qa.jpg").present && folder(k3).total == 1,
+      CHECK(item("qtop.jpg").present && !item("Q (7)/q1x.jpg").present && !item("A (1)/qa.jpg").present && folder(k3).total == 1,
             "only the images directly in it are read (%d)", folder(k3).total);
-      CHECK(item("A (1)/a2.jpg").present && folder("A (1)").total > 1, "the other photo folder is not affected");
+      CHECK(item("A (1)/a2x.jpg").present && folder("A (1)").total > 1, "the other photo folder is not affected");
       CHECK(rate("qtop.jpg", 'L', "qtop-like").status == 200, "rate an image directly in the folder");
       DebugFolder one = folder(k3), a = folder("B (2)");
       CHECK(one.artist && one.rank >= 1 && a.artist && one.rank != a.rank,
@@ -1282,17 +1331,17 @@ int selftest() {
       g_cfg = keep;
       CHECK(!setDepths({-1, 99}).empty() && g_cfg.maxDepths[1] == 0, "an out-of-range value is refused");
       CHECK(setDepths({-1, -1}).empty(), "subfolders on again");
-      DebugItem q1 = item("Q (7)/q1.jpg");
+      DebugItem q1 = item("Q (7)/q1x.jpg");
       CHECK(q1.present && q1.events == 1 && q1.last == 'S' && folder(k3).total == 4 && folder(k3 + "/Q (7)").artist,
             "hidden images come back with their ratings (events %d)", q1.events);
 
       say("== advanced mode: maximum subfolder depth per photo folder");
-      writeRandom(lib3 + L"\\Q (7)\\deep\\q3.jpg", 25000, 905);  // two levels below the photo folder
+      writeRandom(lib3 + L"\\Q (7)\\deep\\q3x.jpg", 25000, 905);  // two levels below the photo folder
       coreScanSync();
-      CHECK(item("Q (7)/deep/q3.jpg").present && coreHiddenBy(k3, 1) == 1, "a limit of 1 would hide the deeper image");
-      CHECK(rate("Q (7)/deep/q3.jpg", 'L', "q3-like").status == 200, "rate the deeper image");
+      CHECK(item("Q (7)/deep/q3x.jpg").present && coreHiddenBy(k3, 1) == 1, "a limit of 1 would hide the deeper image");
+      CHECK(rate("Q (7)/deep/q3x.jpg", 'L', "q3-like").status == 200, "rate the deeper image");
       CHECK(setDepths({-1, 1}).empty() && g_cfg.maxDepths[1] == 1, "a maximum depth of 1 is stored");
-      CHECK(!item("Q (7)/deep/q3.jpg").present && item("Q (7)/q1.jpg").present && item("qtop.jpg").present,
+      CHECK(!item("Q (7)/deep/q3x.jpg").present && item("Q (7)/q1x.jpg").present && item("qtop.jpg").present,
             "images deeper than the limit are not read; the levels above are");
       readFileBytes(cfgFile, cfgNow);
       CHECK(has(cfgNow, "\nroot2_max_depth=1\n"), "stored as root2_max_depth=1");
@@ -1309,7 +1358,7 @@ int selftest() {
             "the server accepts exactly -1..%d", kMaxSubfolderDepth);
       CHECK(has(apiState(), ("\"maxSubfolderDepth\":" + std::to_string(kMaxSubfolderDepth)).c_str()),
             "and tells the page the same range");
-      DebugItem q3 = item("Q (7)/deep/q3.jpg");
+      DebugItem q3 = item("Q (7)/deep/q3x.jpg");
       CHECK(q3.present && q3.events == 1, "raising the limit brings the deeper image back with its rating");
       CHECK(setDepths({-1, -1}).empty(), "no limit again");
     }
@@ -1317,11 +1366,11 @@ int selftest() {
     say("== a photo folder without subfolders is ranked as one folder");
     {
       std::wstring flat = base + L"\\flat";
-      writeRandom(flat + L"\\f1.jpg", 26000, 931);
-      writeRandom(flat + L"\\f2.jpg", 27000, 932);
+      writeRandom(flat + L"\\f1x.jpg", 26000, 931);
+      writeRandom(flat + L"\\f2x.jpg", 27000, 932);
       const std::string kf = narrow(flat);
       CHECK(setRoots(nullptr, {narrow(lib3), kf}).empty(), "add a folder whose images are all directly in it");
-      CHECK(rate("f1.jpg", 'L', "flat-like").status == 200, "rate one of its images");
+      CHECK(rate("f1x.jpg", 'L', "flat-like").status == 200, "rate one of its images");
       DebugFolder f = folder(kf), q = folder(k3 + "/Q (7)");
       CHECK(f.artist && f.rank >= 1 && q.artist && f.rank != q.rank,
             "it is one row of the ranking, next to the folders of the other photo folders (rank %d)", f.rank);
@@ -1342,20 +1391,20 @@ int selftest() {
           "a folder that does not exist is refused and nothing is saved");
 
     CHECK(setRoots(nullptr, {}).empty() && g_cfg.moreRoots.empty(), "the folder is removed");
-    CHECK(!item("Q (7)/q1.jpg").present && folder("").total == total, "its images leave the library (total %d)",
+    CHECK(!item("Q (7)/q1x.jpg").present && folder("").total == total, "its images leave the library (total %d)",
           folder("").total);
     std::string journalText;
     CHECK(readFileBytes(data + L"\\ratings.log", journalText) && has(journalText, "q1-super"),
           "its ratings stay in the rating log");
     CHECK(setRoots(nullptr, {narrow(lib3)}).empty(), "the folder is added again");
-    DebugItem q1 = item("Q (7)/q1.jpg");
+    DebugItem q1 = item("Q (7)/q1x.jpg");
     CHECK(q1.present && q1.events == 1 && q1.last == 'S' && q1.p == 86,
           "its images come back with their ratings (events %d, points %.0f)", q1.events, q1.p);
 
     std::string empty;
     CHECK(setRoots(&empty, {narrow(lib3)}).empty() && g_cfg.root == narrow(lib3) && g_cfg.moreRoots.empty(),
           "an emptied first folder is replaced by the next one");
-    CHECK(item("Q (7)/q1.jpg").present && item("Q (7)/q1.jpg").root == 0 && item("Q (7)/q1.jpg").events == 1,
+    CHECK(item("Q (7)/q1x.jpg").present && item("Q (7)/q1x.jpg").root == 0 && item("Q (7)/q1x.jpg").events == 1,
           "images keep their ratings when their folder moves up");
     std::string first = saved.root;
     CHECK(setRoots(&first, {}).empty() && g_cfg.root == saved.root && folder("").total == total,
@@ -1411,17 +1460,17 @@ int selftest() {
     g_dataDir = xdata;
     g_cfg = Config{};
     g_cfg.root = narrow(xlib);
-    writeRandom(xlib + L"\\K (1)\\k1.jpg", 12000, 501);
-    writeRandom(xlib + L"\\K (1)\\sub\\k2.jpg", 12500, 502);
-    writeRandom(xlib + L"\\K (1)\\k3.jpg", 13000, 503);
-    writeRandom(xlib + L"\\L (2)\\l1.jpg", 13500, 504);
-    writeRandom(xlib + L"\\L (2)\\l2.jpg", 14000, 505);
-    CopyFileW((xlib + L"\\K (1)\\k3.jpg").c_str(), (xlib + L"\\L (2)\\k3-copy.jpg").c_str(), FALSE);
+    writeRandom(xlib + L"\\K (1)\\k1x.jpg", 12000, 501);
+    writeRandom(xlib + L"\\K (1)\\sub\\k2x.jpg", 12500, 502);
+    writeRandom(xlib + L"\\K (1)\\k3x.jpg", 13000, 503);
+    writeRandom(xlib + L"\\L (2)\\l1x.jpg", 13500, 504);
+    writeRandom(xlib + L"\\L (2)\\l2x.jpg", 14000, 505);
+    CopyFileW((xlib + L"\\K (1)\\k3x.jpg").c_str(), (xlib + L"\\L (2)\\k3-copy.jpg").c_str(), FALSE);
     restart();
-    const bool k3Holds = item("K (1)/k3.jpg").present;  // which of the two identical files is the image
-    const std::string k3 = k3Holds ? "K (1)/k3.jpg" : "L (2)/k3-copy.jpg";
-    CHECK(rate("K (1)/k1.jpg", 'L', "x1").status == 200 && rate("K (1)/sub/k2.jpg", 'S', "x2").status == 200 &&
-              rate("L (2)/l1.jpg", 'D', "x3").status == 200 && rate(k3, 'A', "x4").status == 200,
+    const bool k3Holds = item("K (1)/k3x.jpg").present;  // which of the two identical files is the image
+    const std::string k3 = k3Holds ? "K (1)/k3x.jpg" : "L (2)/k3-copy.jpg";
+    CHECK(rate("K (1)/k1x.jpg", 'L', "x1").status == 200 && rate("K (1)/sub/k2x.jpg", 'S', "x2").status == 200 &&
+              rate("L (2)/l1x.jpg", 'D', "x3").status == 200 && rate(k3, 'A', "x4").status == 200,
           "rate: like, super like, pass, archive");
     CHECK(coreExportCount("liked", false) == 2 && coreExportCount("likeOnly", false) == 1 &&
               coreExportCount("super", false) == 1 && coreExportCount("passed", false) == 1 &&
@@ -1447,17 +1496,17 @@ int selftest() {
     CHECK(has(st, "\"running\":false") && has(st, "\"done\":2,") && has(st, "\"failed\":0,") &&
               has(st, "\"total\":2,") && has(st, jsonStr(narrow(liked)).c_str()),
           "the job reports its counts and its new folder: %s", st.c_str());
-    CHECK(platFileSize(liked + L"\\K (1)\\k1.jpg") == 12000 &&
-              platFileSize(liked + L"\\K (1)\\sub\\k2.jpg") == 12500 && platFileSize(liked + L"\\L (2)\\l1.jpg") < 0,
+    CHECK(platFileSize(liked + L"\\K (1)\\k1x.jpg") == 12000 &&
+              platFileSize(liked + L"\\K (1)\\sub\\k2x.jpg") == 12500 && platFileSize(liked + L"\\L (2)\\l1x.jpg") < 0,
           "a copy keeps each file's relative path, and only the liked kind is there");
-    CHECK(platFileSize(xlib + L"\\K (1)\\k1.jpg") == 12000 && item("K (1)/k1.jpg").present &&
-              platFileSize(xlib + L"\\K (1)\\sub\\k2.jpg") == 12500,
+    CHECK(platFileSize(xlib + L"\\K (1)\\k1x.jpg") == 12000 && item("K (1)/k1x.jpg").present &&
+              platFileSize(xlib + L"\\K (1)\\sub\\k2x.jpg") == 12500,
           "copying leaves the originals in place");
     CHECK(coreExportStart("liked", narrow(out), false).empty() && has(waitExport(), "\"done\":2,") &&
-              platFileSize(liked + L" (2)\\K (1)\\k1.jpg") == 12000,
+              platFileSize(liked + L" (2)\\K (1)\\k1x.jpg") == 12000,
           "the same export again gets a new folder of its own (\" (2)\")");
     CHECK(coreExportStart("liked", narrow(out), false, "en").empty() && has(waitExport(), "\"done\":2,") &&
-              platFileSize(out + L"\\Choosen Liked and super liked " + widen(day) + L"\\K (1)\\k1.jpg") == 12000,
+              platFileSize(out + L"\\Choosen Liked and super liked " + widen(day) + L"\\K (1)\\k1x.jpg") == 12000,
           "lang=en names the export's folder in English");
 
     std::string upper = narrow(xlib);
@@ -1485,7 +1534,7 @@ int selftest() {
                 has(call("GET", "what=liked"), "\"count\":2}"),
             "GET /api/export with what= also tells the count");
       CHECK(has(call("POST", ("what=archived&mode=delete&to=" + narrow(out)).c_str()), "\"ok\":false") &&
-                platFileSize(xlib + L"\\K (1)\\k3.jpg") == 13000 &&
+                platFileSize(xlib + L"\\K (1)\\k3x.jpg") == 13000 &&
                 platFileSize(xlib + L"\\L (2)\\k3-copy.jpg") == 13000,
             "an unknown mode is refused (only mode=move moves files)");
     }
@@ -1498,9 +1547,9 @@ int selftest() {
     st = waitExport();
     CHECK(has(st, "\"done\":2,") && has(st, "\"failed\":0,") && has(st, "\"move\":true"), "both files moved: %s",
           st.c_str());
-    CHECK(platFileSize(xlib + L"\\K (1)\\k3.jpg") < 0 && platFileSize(xlib + L"\\L (2)\\k3-copy.jpg") < 0,
+    CHECK(platFileSize(xlib + L"\\K (1)\\k3x.jpg") < 0 && platFileSize(xlib + L"\\L (2)\\k3-copy.jpg") < 0,
           "a move removes the originals, the identical copy included");
-    CHECK(platFileSize(arch + L"\\K (1)\\k3.jpg") == 13000 && platFileSize(arch + L"\\L (2)\\k3-copy.jpg") == 13000,
+    CHECK(platFileSize(arch + L"\\K (1)\\k3x.jpg") == 13000 && platFileSize(arch + L"\\L (2)\\k3-copy.jpg") == 13000,
           "and they arrive in the new folder under their relative paths");
     bool gone = false;
     for (int i = 0; i < 1000 && !gone; ++i) {
@@ -1509,7 +1558,7 @@ int selftest() {
     }
     for (int i = 0; i < 1000 && !has(apiState(), "\"scanning\":false"); ++i) platSleepMs(10);
     DebugItem k3Now = item(k3);
-    CHECK(gone && k3Now.archived && k3Now.events == 1 && item("K (1)/k1.jpg").present,
+    CHECK(gone && k3Now.archived && k3Now.events == 1 && item("K (1)/k1x.jpg").present,
           "the job rescans: moved files leave the library, their ratings stay");
     CHECK(coreExportStart("archived", narrow(out), true) == "該当する画像がありません", "nothing left to move is refused");
 
@@ -1543,14 +1592,14 @@ int selftest() {
     g_dataDir = sdata;
     g_cfg = Config{};
     g_cfg.root = narrow(slib);
-    writeRandom(slib + L"\\Pixiv\\p1.jpg", 11000, 701);
-    writeRandom(slib + L"\\Pixiv\\p2.jpg", 11500, 702);
-    writeRandom(slib + L"\\Pixiv\\p3.jpg", 12000, 703);
-    writeRandom(slib + L"\\Pixiv\\p4.jpg", 12500, 704);
-    writeRandom(slib + L"\\Other\\o1.jpg", 13000, 705);
+    writeRandom(slib + L"\\Pixiv\\p1x.jpg", 11000, 701);
+    writeRandom(slib + L"\\Pixiv\\p2x.jpg", 11500, 702);
+    writeRandom(slib + L"\\Pixiv\\p3x.jpg", 12000, 703);
+    writeRandom(slib + L"\\Pixiv\\p4x.jpg", 12500, 704);
+    writeRandom(slib + L"\\Other\\o1x.jpg", 13000, 705);
     restart();
-    CHECK(rate("Pixiv/p1.jpg", 'D', "s1").status == 200 && rate("Pixiv/p2.jpg", 'L', "s2").status == 200 &&
-              rate("Pixiv/p3.jpg", 'S', "s3").status == 200 && rate("Other/o1.jpg", 'D', "s4").status == 200,
+    CHECK(rate("Pixiv/p1x.jpg", 'D', "s1").status == 200 && rate("Pixiv/p2x.jpg", 'L', "s2").status == 200 &&
+              rate("Pixiv/p3x.jpg", 'S', "s3").status == 200 && rate("Other/o1x.jpg", 'D', "s4").status == 200,
           "rate: pass, like, super like in Pixiv; pass in Other");
     auto waitJob = [] {
       for (int i = 0; i < 1000 && has(coreExportState(), "\"running\":true"); ++i) platSleepMs(10);
@@ -1565,46 +1614,46 @@ int selftest() {
     std::string st = waitJob();
     CHECK(has(st, "\"done\":3,") && has(st, "\"failed\":0,") && has(st, "\"what\":\"sort\""), "three files moved: %s",
           st.c_str());
-    CHECK(platFileSize(slib + L"\\Pixiv\\見送り\\p1.jpg") == 11000 && platFileSize(slib + L"\\Pixiv\\好評\\p2.jpg") == 11500 &&
-              platFileSize(slib + L"\\Pixiv\\超好評\\p3.jpg") == 12000 && platFileSize(slib + L"\\Pixiv\\p1.jpg") < 0,
+    CHECK(platFileSize(slib + L"\\Pixiv\\見送り\\p1x.jpg") == 11000 && platFileSize(slib + L"\\Pixiv\\好評\\p2x.jpg") == 11500 &&
+              platFileSize(slib + L"\\Pixiv\\超好評\\p3x.jpg") == 12000 && platFileSize(slib + L"\\Pixiv\\p1x.jpg") < 0,
           "each picture is in its kind's folder next to where it was");
-    CHECK(platFileSize(slib + L"\\Pixiv\\p4.jpg") == 12500 && platFileSize(slib + L"\\Other\\o1.jpg") == 13000,
+    CHECK(platFileSize(slib + L"\\Pixiv\\p4x.jpg") == 12500 && platFileSize(slib + L"\\Other\\o1x.jpg") == 13000,
           "an unrated picture and the other folder stay where they were");
-    DebugItem p1 = item("Pixiv/見送り/p1.jpg"), p3 = item("Pixiv/超好評/p3.jpg");
+    DebugItem p1 = item("Pixiv/見送り/p1x.jpg"), p3 = item("Pixiv/超好評/p3x.jpg");
     CHECK(p1.present && p1.last == 'D' && p3.present && p3.last == 'S',
           "after the rescan the moved pictures keep their ratings (they follow the content)");
     CHECK(has(coreSortCount("Pixiv", "", "passed,likeOnly,super"), "{\"passed\":0,\"likeOnly\":0,\"super\":0,\"undo\":3}"),
           "sorted pictures are not sorted again, and three moves can be undone");
-    CHECK(has(coreSortMoves(), "p1.jpg") && has(coreSortMoves(), "見送り"), "the moves are listed (for the phone's gallery)");
+    CHECK(has(coreSortMoves(), "p1x.jpg") && has(coreSortMoves(), "見送り"), "the moves are listed (for the phone's gallery)");
 
     CHECK(coreSortUndo().empty(), "undo starts");
     st = waitJob();
-    CHECK(has(st, "\"done\":3,") && platFileSize(slib + L"\\Pixiv\\p1.jpg") == 11000 &&
-              platFileSize(slib + L"\\Pixiv\\p3.jpg") == 12000 && platFileSize(slib + L"\\Pixiv\\見送り\\p1.jpg") < 0,
+    CHECK(has(st, "\"done\":3,") && platFileSize(slib + L"\\Pixiv\\p1x.jpg") == 11000 &&
+              platFileSize(slib + L"\\Pixiv\\p3x.jpg") == 12000 && platFileSize(slib + L"\\Pixiv\\見送り\\p1x.jpg") < 0,
           "undo moves them back: %s", st.c_str());
-    CHECK(item("Pixiv/p1.jpg").present && item("Pixiv/p1.jpg").last == 'D' && !coreSortUndo().empty(),
+    CHECK(item("Pixiv/p1x.jpg").present && item("Pixiv/p1x.jpg").last == 'D' && !coreSortUndo().empty(),
           "back in place with their ratings; nothing more to undo");
     CHECK(!isDirectory(slib + L"\\Pixiv\\見送り") && !isDirectory(slib + L"\\Pixiv\\超好評") && isDirectory(slib + L"\\Pixiv"),
           "the emptied kind folders are removed");
 
-    const int o1 = item("Other/o1.jpg").id;
+    const int o1 = item("Other/o1x.jpg").id;
     CHECK(has(coreSortCount("", std::to_string(o1), "passed"), "\"passed\":1,") &&
               coreSortStart("", std::to_string(o1), "passed").empty(),
           "chosen pictures (ids) can be sorted too");
     waitJob();
-    CHECK(platFileSize(slib + L"\\Other\\見送り\\o1.jpg") == 13000 && platFileSize(slib + L"\\Pixiv\\p1.jpg") == 11000,
+    CHECK(platFileSize(slib + L"\\Other\\見送り\\o1x.jpg") == 13000 && platFileSize(slib + L"\\Pixiv\\p1x.jpg") == 11000,
           "only the chosen picture moved");
 
     CHECK(coreSortStart("Pixiv", "", "passed,likeOnly", "en").empty(), "sorting with English folder names starts");
     waitJob();
-    CHECK(platFileSize(slib + L"\\Pixiv\\Passed\\p1.jpg") == 11000 && platFileSize(slib + L"\\Pixiv\\Liked\\p2.jpg") == 11500,
+    CHECK(platFileSize(slib + L"\\Pixiv\\Passed\\p1x.jpg") == 11000 && platFileSize(slib + L"\\Pixiv\\Liked\\p2x.jpg") == 11500,
           "lang=en names the folders Passed and Liked");
     CHECK(coreSortStart("Pixiv", "", "super", "pt").empty(), "sorting with Portuguese folder names starts");
     waitJob();
-    CHECK(platFileSize(slib + L"\\Pixiv\\Supercurtidas\\p3.jpg") == 12000, "lang=pt names the folder Supercurtidas");
+    CHECK(platFileSize(slib + L"\\Pixiv\\Supercurtidas\\p3x.jpg") == 12000, "lang=pt names the folder Supercurtidas");
     CHECK(has(coreSortCount("Pixiv|Other", "", "passed,likeOnly,super"), "{\"passed\":0,\"likeOnly\":0,\"super\":0,"),
           "pictures sorted in one language are not sorted again in another");
-    CHECK(coreSortUndo().empty() && has(waitJob(), "\"done\":1,") && platFileSize(slib + L"\\Pixiv\\p3.jpg") == 12000 &&
+    CHECK(coreSortUndo().empty() && has(waitJob(), "\"done\":1,") && platFileSize(slib + L"\\Pixiv\\p3x.jpg") == 12000 &&
               !isDirectory(slib + L"\\Pixiv\\Supercurtidas"),
           "undo works whatever the language of the names");
 
@@ -1613,7 +1662,7 @@ int selftest() {
     CHECK(coreSortStart("Pixiv", "", "super", "pt").empty() && has(waitJob(), "\"done\":1,") &&
               has(coreSortMoves(), "Supercurtidas"),
           "a sort into a folder that was already there");
-    CHECK(coreSortUndo().empty() && has(waitJob(), "\"done\":1,") && platFileSize(slib + L"\\Pixiv\\p3.jpg") == 12000 &&
+    CHECK(coreSortUndo().empty() && has(waitJob(), "\"done\":1,") && platFileSize(slib + L"\\Pixiv\\p3x.jpg") == 12000 &&
               isDirectory(slib + L"\\Pixiv\\Supercurtidas"),
           "undo keeps an empty folder the sort did not make");
     CHECK(coreSortStart("Pixiv", "", "super", "en").empty() && has(waitJob(), "\"done\":1,"), "one more sort");
@@ -1625,9 +1674,9 @@ int selftest() {
     writeFileAtomic(sdata + L"\\moves.tsv", lines[1] + "\n");  // as versions before 0.23.0 wrote it
     CHECK(coreSortUndo().empty() && has(waitJob(), "\"done\":1,") && isDirectory(slib + L"\\Pixiv\\Super liked"),
           "undo of an older version's sort moves the pictures back and leaves the folders");
-    writeRandom(slib + L"\\Other\\LIkEd\\p5.jpg", 13500, 706);
+    writeRandom(slib + L"\\Other\\LIkEd\\p5x.jpg", 13500, 706);
     restart();
-    CHECK(rate("Other/LIkEd/p5.jpg", 'L', "s5").status == 200 &&
+    CHECK(rate("Other/LIkEd/p5x.jpg", 'L', "s5").status == 200 &&
               has(coreSortCount("Other", "", "likeOnly"), "\"likeOnly\":0,"),
           "a folder of such a name counts in any letter case");
 
@@ -1637,15 +1686,15 @@ int selftest() {
     platRemoveEmptyDir(link);
     _wsystem((L"mklink /J \"" + link + L"\" \"" + outside + L"\" >nul").c_str());
     CHECK(isDirectory(link) && coreSortStart("Pixiv", "", "super", "en").empty() && has(waitJob(), "\"done\":0,\"failed\":1,") &&
-              platFileSize(slib + L"\\Pixiv\\p3.jpg") == 12000 && platFileSize(outside + L"\\p3.jpg") < 0,
+              platFileSize(slib + L"\\Pixiv\\p3x.jpg") == 12000 && platFileSize(outside + L"\\p3x.jpg") < 0,
           "a sort does not move pictures through a junction");
     platRemoveEmptyDir(link);  // the link only
     CHECK(platOwnDir(link) == PlatDir::Created && platOwnDir(link) == PlatDir::Existed &&
-              platOwnDir(slib + L"\\Pixiv\\p3.jpg") == PlatDir::Failed,
+              platOwnDir(slib + L"\\Pixiv\\p3x.jpg") == PlatDir::Failed,
           "a folder counts as made only by the call that made it");
     SetFileAttributesW(link.c_str(), FILE_ATTRIBUTE_HIDDEN);
     CHECK(coreSortStart("Pixiv", "", "super", "en").empty() && has(waitJob(), "\"done\":0,\"failed\":1,") &&
-              item("Pixiv/p3.jpg").present,
+              item("Pixiv/p3x.jpg").present,
           "a sort does not put pictures into a hidden folder, where the scan would lose them");
     SetFileAttributesW(link.c_str(), FILE_ATTRIBUTE_NORMAL);
     platRemoveEmptyDir(link);
@@ -1654,35 +1703,35 @@ int selftest() {
     CHECK(coreSortStart("Pixiv", "", "super", "en").empty() && has(waitJob(), "\"done\":1,"), "a sort to undo");
     const std::wstring aside = slib + L"\\Pixiv\\aside";
     MoveFileW(link.c_str(), aside.c_str());
-    writeRandom(outside + L"\\p3.jpg", 12000, 707);
+    writeRandom(outside + L"\\p3x.jpg", 12000, 707);
     _wsystem((L"mklink /J \"" + link + L"\" \"" + outside + L"\" >nul").c_str());
     CHECK(coreSortUndo().empty() && has(waitJob(), "\"done\":0,\"failed\":1,") && isDirectory(link) &&
-              platFileSize(outside + L"\\p3.jpg") == 12000 && platFileSize(slib + L"\\Pixiv\\p3.jpg") < 0,
+              platFileSize(outside + L"\\p3x.jpg") == 12000 && platFileSize(slib + L"\\Pixiv\\p3x.jpg") < 0,
           "undo takes nothing through a junction and leaves it");
     platRemoveEmptyDir(link);
     mkdirs(link);
     CHECK(coreSortUndo().empty() && has(waitJob(), "\"failed\":1,") && isDirectory(link), "undo keeps an empty folder put in its place");
-    writeRandom(link + L"\\p3.jpg", 12000, 708);
-    CHECK(coreSortUndo().empty() && has(waitJob(), "\"failed\":1,") && platFileSize(link + L"\\p3.jpg") == 12000,
+    writeRandom(link + L"\\p3x.jpg", 12000, 708);
+    CHECK(coreSortUndo().empty() && has(waitJob(), "\"failed\":1,") && platFileSize(link + L"\\p3x.jpg") == 12000,
           "undo leaves another picture of the same name and size alone");
-    platDeleteFile(link + L"\\p3.jpg");
+    platDeleteFile(link + L"\\p3x.jpg");
     platRemoveEmptyDir(link);
     MoveFileW(aside.c_str(), link.c_str());
-    CHECK(coreSortUndo().empty() && has(waitJob(), "\"done\":1,\"failed\":0,") && item("Pixiv/p3.jpg").present &&
+    CHECK(coreSortUndo().empty() && has(waitJob(), "\"done\":1,\"failed\":0,") && item("Pixiv/p3x.jpg").present &&
               !isDirectory(link) && !coreSortUndo().empty(),
           "what could not be undone stays recorded, and undo works once the folder is back");
 
     // Folders the scan would not read: the pictures would leave the library.
     g_cfg.ignore = ".*;SUPER liked";
-    CHECK(!coreSortStart("Pixiv", "", "super", "en").empty() && platFileSize(slib + L"\\Pixiv\\p3.jpg") == 12000,
+    CHECK(!coreSortStart("Pixiv", "", "super", "en").empty() && platFileSize(slib + L"\\Pixiv\\p3x.jpg") == 12000,
           "a sort into a folder name the scan ignores is refused");
     g_cfg.ignore = Config{}.ignore;
     g_cfg.maxDepths = {1};
-    CHECK(!coreSortStart("Pixiv", "", "super", "en").empty() && platFileSize(slib + L"\\Pixiv\\p3.jpg") == 12000,
+    CHECK(!coreSortStart("Pixiv", "", "super", "en").empty() && platFileSize(slib + L"\\Pixiv\\p3x.jpg") == 12000,
           "and so is one below the subfolder levels the scan reads");
     g_cfg.maxDepths = {2};
     CHECK(coreSortStart("Pixiv", "", "super", "en").empty() && has(waitJob(), "\"done\":1,\"failed\":0,") &&
-              item("Pixiv/Super liked/p3.jpg").present && coreSortUndo().empty() && has(waitJob(), "\"done\":1,"),
+              item("Pixiv/Super liked/p3x.jpg").present && coreSortUndo().empty() && has(waitJob(), "\"done\":1,"),
           "the last level it reads is fine");
 
     g_cfg = saved;

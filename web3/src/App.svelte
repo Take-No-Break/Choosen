@@ -24,8 +24,8 @@
     { id: 'ranking', icon: 'crown', label: t('ランキング') },
   ];
   // a folder to open in the gallery (from the ranking); n changes on every request
-  let folderRequest: { path: string; name: string; n: number } | null = $state(null);
-  function openFolder(f: { path: string; name: string }) {
+  let folderRequest: { path: string; name: string; box?: number; n: number } | null = $state(null);
+  function openFolder(f: { path: string; name: string; box?: number }) {
     folderRequest = { ...f, n: (folderRequest?.n ?? 0) + 1 };
     show('gallery');
   }

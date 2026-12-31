@@ -63,7 +63,8 @@ struct Item {
   char last = 0;  // latest rating (L, S or D); holds do not change it
   int64_t lastMs = 0;
   int page = 0;   // page number within its work (Pixiv "_p<N>")
-  int work = -1;  // index into `works`
+  int work = -1;   // index into `works`
+  int group = -1;  // index into `groups`
 };
 
 // A card. With work grouping on, all pages of one Pixiv work (<id>_p0, <id>_p1, ...) in the same
@@ -152,7 +153,8 @@ uint64_t currentTick(const Item& it, uint64_t t);
 extern std::unordered_set<std::string> pendingCids;                  // ratings being written right now
 extern std::string backupWarning;
 extern std::vector<Item> items;
-extern std::vector<Work> works;
+extern std::vector<Work> works;   // the cards of the swipe screen
+extern std::vector<Work> groups;  // the works whatever the grouping setting: folder scores, ranks, the gallery
 extern std::unordered_map<uint64_t, int> byFp;
 extern std::vector<Folder> folders;
 extern std::unordered_map<std::string, int> folderByPath;
@@ -175,7 +177,6 @@ extern std::vector<int> rootDeepest;  // deepest folder level that holds images,
 extern std::string scanError;
 extern uint64_t sessionTick0;  // first tick of this session; ranks before it are the baseline
 extern bool baselineDirty;
-extern int groupedCount;  // how many cards there would be with grouping on (shown in settings)
 extern std::atomic<int> lastBackupDay;
 extern std::vector<std::string> g_unknownConfig;
 
@@ -197,10 +198,12 @@ std::string relFromAbs(const std::string& abs, int& rootOut);
 std::string extOf(const std::string& rel);
 void computeItem(Item& it);
 double wilsonLower(int liked, int n);
+// among: the folders with one of these get a rank
 void rankFolders(const std::vector<double>& score, const std::vector<int>& rated, const std::vector<int>& supers,
-                 std::vector<int>& rankOut);
+                 const std::vector<int>& among, std::vector<int>& rankOut);
 int leadOf(const Work& w);
 void computeFolders();
+std::vector<Folder> boxFolders(int box);  // the folders as the pictures of one 保存フォルダ rank them
 void ranksBefore(bool byTime, uint64_t limit, std::vector<int>& rank, std::vector<double>& score,
                  std::vector<int>& rated);
 void computeBaseline();
@@ -243,7 +246,7 @@ void scanThread(int gen);
 std::string rootNameOf(const std::string& root);
 bool cardMatches(const std::string& filter, const Item& it);
 std::vector<int> artistFolders();
-std::vector<std::vector<int>> archivedGroups(const std::vector<char>& inScope);
+std::vector<std::vector<int>> archivedGroups(const std::vector<char>& inScope, bool grouped);
 std::vector<int> archivedWith(int i);  // the pages archived together with this one
 int boxIdOf(const Item& it);
 std::string boxesText();  // the list of folders, as boxes.tsv keeps it (mu held)

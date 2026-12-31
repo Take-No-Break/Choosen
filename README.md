@@ -79,7 +79,7 @@ Windows Export can also **Move** passed or archived photos out of the library. M
 
 ## See which collections you love most
 
-Open **Ranking** to compare your folders using the ratings you've given their photos. It's a quick way to see which collections keep producing your favorites.
+Open **Ranking** to compare your folders using the ratings you've given their photos. It's a quick way to see which collections keep producing your favorites. A work of several pages counts as one vote, by its best page. The folder button shows the ranking of one saved folder alone.
 
 ![Compare your photo collections in Ranking](images/ranking.jpg)
 

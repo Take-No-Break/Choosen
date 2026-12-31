@@ -33,6 +33,8 @@ std::vector<Item> items;
 
 std::vector<Work> works;
 
+std::vector<Work> groups;
+
 std::unordered_map<uint64_t, int> byFp;
 
 std::vector<Folder> folders;
@@ -64,8 +66,6 @@ std::string scanError;
 uint64_t sessionTick0 = 0;  // first tick of this session; ranks before it are the baseline
 
 bool baselineDirty = true;
-
-int groupedCount = 0;  // how many cards there would be with grouping on (shown in settings)
 
 std::atomic<int> lastBackupDay{0};
 
@@ -434,6 +434,7 @@ void coreResetForTest() {
   items.clear();
   copies.clear();
   works.clear();
+  groups.clear();
   byFp.clear();
   folders.clear();
   folderByPath.clear();

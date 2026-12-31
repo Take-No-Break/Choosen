@@ -16,7 +16,7 @@ interface Pic {
   fp: string;
   box?: number; // where it is
 }
-type Sheet = { kind: 'put'; pic: Pic } | { kind: 'open'; now: number; pick: (id: number) => void };
+type Sheet = { kind: 'put'; pic: Pic } | { kind: 'open'; now: number; back: string; pick: (id: number) => void };
 
 export const boxes = $state({
   list: [] as Box[],
@@ -61,8 +61,9 @@ export function openPutSheet(pic: Pic) {
   boxes.note = null;
   void loadBoxes();
 }
-export function openBoxes(now: number, pick: (id: number) => void) {
-  boxes.sheet = { kind: 'open', now, pick };
+/** The list, to look into one; back: what leaving the open one (now >= 0) leads to (pick(-1)). */
+export function openBoxes(now: number, back: string, pick: (id: number) => void) {
+  boxes.sheet = { kind: 'open', now, back, pick };
   void loadBoxes();
 }
 

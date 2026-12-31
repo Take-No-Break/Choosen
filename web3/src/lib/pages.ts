@@ -1,7 +1,8 @@
 // A work of several pages (<id>_p0, _p1, ... or x1, x2, ... in one folder). Grouping on, it is one card;
 // Card.pages lists its pages, the first first, and a rating goes to the card (the core rates every
-// page of the work). Grouping off, every page is its own card (perPage) that can still turn through
-// the work's pages, starting at its own (`at`); a rating goes to the page on screen. The page can be
+// page of the work). Grouping off, a rating goes to the page on screen (perPage): when swiping, every
+// page is its own card that can still turn through the work's pages, starting at its own (`at`); the
+// gallery and the ranking still show one card per work. The page can be
 // turned with Shift on a PC, a tap on a phone, or the page badge.
 import type { Card } from './api';
 

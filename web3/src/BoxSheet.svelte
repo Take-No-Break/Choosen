@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import { t } from './lib/i18n';
   // 保存フォルダ: the note after a picture was saved (with 変更) and the list of folders. The list puts
-  // that picture in another folder, or opens one in the gallery; folders are made, renamed and
+  // that picture in another folder, or opens one in the gallery or the ranking; folders are made, renamed and
   // deleted here too (a deleted folder's pictures go to the first one).
   import { boxes, boxName, boxOp, loadBoxes, openPutSheet, putInBox, takeOut, type Box } from './lib/boxes.svelte';
   import { svg } from './ui/icons';
@@ -77,7 +77,7 @@
       </div>
       <div class="list">
         {#if sheet.kind === 'open' && sheet.now >= 0}
-          <button class="frow back" onclick={() => choose(-1)}>{@html svg('undo', 17)}<span class="name">{t('ギャラリーに戻る')}</span></button>
+          <button class="frow back" onclick={() => choose(-1)}>{@html svg('undo', 17)}<span class="name">{sheet.back}</span></button>
         {/if}
         {#each boxes.list as b (b.id)}
           <div class="line">

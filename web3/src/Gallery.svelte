@@ -29,7 +29,7 @@
   }: {
     st: State;
     active: boolean;
-    request?: { path: string; name: string; n: number } | null;
+    request?: { path: string; name: string; box?: number; n: number } | null;
   } = $props();
 
   interface FolderCard {
@@ -388,13 +388,14 @@
     }
   }
 
-  // a folder opened from the ranking: all its images
+  // a folder opened from the ranking: all its images, or those in one 保存フォルダ (box)
   let handled = 0;
   $effect(() => {
     if (request && request.n !== handled) {
       handled = request.n;
       hiddenOnly = false;
-      filter = 'all';
+      filter = request.box === undefined ? 'all' : 'archived';
+      box = request.box ?? -1;
       scope = { path: request.path, name: request.name };
       reload();
     }
@@ -416,7 +417,7 @@
   /** The 保存フォルダ: the list, then one of them as the gallery (-1: back to it). */
   function showBoxes() {
     menu = null;
-    openBoxes(filter === 'archived' ? box : -1, (id) => {
+    openBoxes(filter === 'archived' ? box : -1, t('ギャラリーに戻る'), (id) => {
       box = id;
       choose(id < 0 ? 'liked' : 'archived');
     });
@@ -556,9 +557,8 @@
     selMsg = t('{0} 枚をサブギャラリーに追加しました', cards.length);
     setTimeout(clearPicked, 1400);
   }
-  // a work of several pages moves as a whole
-  // (grouping off, each page is its own card: it moves alone)
-  const pickedIds = $derived([...picked.values()].flatMap((c) => [c.id, ...(c.perPage ? [] : (c.pages ?? []).map((p) => p.id))]));
+  // a tile is a work, whatever the grouping setting: its pages go along (each by its own rating)
+  const pickedIds = $derived([...new Set([...picked.values()].flatMap((c) => [c.id, ...(c.pages ?? []).map((p) => p.id)]))]);
 
   const likedBefore = (c: Card) => (c.nL ?? 0) + (c.nS ?? 0) > 0;
   const badge = (c: Card) => (c.last === 'S' ? 'star' : c.last !== 'D' ? 'heart' : likedBefore(c) ? 'heartHalf' : 'x');
@@ -573,9 +573,9 @@
     {:else}
       {#if scope}
         <button class="back" title={t('戻る')} onclick={() => ((scope = null), reload())}>{@html svg('undo', 18)}</button>
-        <span class="title" title={scope.name}>{scope.name}</span>
+        <span class="title" title={scope.name}>{filter === 'archived' ? `${boxName(box)} › ` : ''}{scope.name}</span>
         <button class="tool eye" title={t('「{0}」を隠す', scope.name)} onclick={() => scope && toggleFolder(scope.path.replace(/\/$/, ''))}>{@html svg('eye', 18)}</button>
-        {#if !st.remote}<button class="tool" title={t('このフォルダの評価をリセット')} onclick={askReset}>{@html svg('reset', 18)}</button>{/if}
+        {#if !st.remote && filter !== 'archived'}<button class="tool" title={t('このフォルダの評価をリセット')} onclick={askReset}>{@html svg('reset', 18)}</button>{/if}
       {:else}
         <div class="lead">
           <button class="chip icon" class:on={range.length > 0} title={t('範囲（フォルダ）: {0}', rangeLabel)} onclick={() => (picking = true)}>
